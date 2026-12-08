@@ -1,5 +1,13 @@
 # SESSION LOG (newest first)
 
+## 2026-12-07 → 2026-12-08 — unmerged-work audit, PR #20 live verification, largo status line on the installed launcher (session d1b2260d, largo)
+
+- Audit, both hosts: plugin caches (largo 3.1.0 @ `270263b`, 2.0.0; adagio 3.1.0 @ `a478430`, 2.3.0) byte-identical to their commits apart from `.in_use`/`.orphaned_at`; marketplace clones clean; launcher dirs match history; adagio `dev\claude-statusline` and `dev\braisenly-statusline` clean, their branch tips already in `development`; adagio stash = superseded 2.1.0 draft; adagio `~/.claude/backups/claude-statusline-*` = installer config snapshots. Result: nothing to merge. `claude plugin marketplace update` + `claude plugin update` on both hosts: already at 3.1.0.
+- Found: PR #17 was merged 2026-11-25 (in 3.1.0); `main` `270263b` is a local merge without PR or MAJOR bump (decision left to the user).
+- PR #20 (decimal token count) had never been live-verified (release-protocol violation). Live runs, user impersonation, screenshots before/after each action: largo bash `130223 tokens` = `/context 130.2k/1m` = status line `130.2K/1M (13%)`; adagio PowerShell (own Windows Terminal window via `MerlynUiCtl`) `108494 tokens` = `108.5k/1m` = `108.5K/1M (11%)`. Suites on the installed 3.1.0: bash 7/7, PowerShell 7/7. Evidence on adagio `C:\Users\me\.cache\claude-statusline-evidence\20261207-tok\`.
+- User choice: largo `statusLine.command` now runs the installed launcher, ring style kept. Live check: `127556 tokens` = `ctx ◔ 127.6K/1M (13%)`. Evidence `~/.cache/claude-statusline-evidence/20261208-launcher/` (adagio sshd port 22 closed, copy pending).
+- kb run ledger: "RUN 2026-12-07" and "RUN 2026-12-08" appended.
+
 ## 2026-11-25 — repo made public, resize watcher removed (2.4.0), promotion to main (3.0.0), tags backfilled (largo)
 
 - Repo `zautke/claude-statusline` made **public** (user decision). This lifted the Actions block: 2026-11-16→24 every job died with zero steps — check-run annotation: "The job was not started because recent account payments have failed or your spending limit needs to be increased." Not a code failure; #19/#20 merged with zero-step CI.

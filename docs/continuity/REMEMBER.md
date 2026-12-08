@@ -66,6 +66,15 @@
 - The user's live status line on largo runs from the `radial` worktree through the symlink `~/claude-statusline-wt/claude-statusline`. Deleting either breaks it. Backups: `~/.claude/settings.json.bak-pre-ring-2026-11-14`, `~/.claude/statusline.json.bak-pre-ring-2026-11-14`.
 - The resize watcher only bumps a `statusLine.command` matching `(claude|braisenly)-statusline/scripts/statusline-(dispatcher|command|launch).(sh|ps1)`.
 - The renderer reads the invoking Claude session's pty width and ignores `COLUMNS` unless `CLAUDE_STATUSLINE_NO_LIVE_COLS=1` is set; width tests run from inside a Claude session need it.
+- **Superseded 2026-12-08:** the line above about the `radial` worktree. The largo live status line now runs the installed launcher `~/.claude/claude-statusline/scripts/statusline-launch.sh`; the worktree and symlink can go without breaking it.
 - iTerm2 draws a fallback glyph wherever its ink lies, at least three cells left or right of its own cell.
 - `tests/test-statusline.sh` reads live disk free space; a run can fail one ladder case when free space crosses a unit boundary mid-run.
 - At the red end of the heat ramp the arc (181, 4, 0) and a grey-76 track have almost the same luminance; the notch, not the colour, makes the tip readable.
+
+## 2026-12-08
+
+- "Merged" is not "verified". PR #20 merged with zero-step CI and no live run; the gap was found only by checking the kb run ledger. Check the ledger for a live-run entry for every merged change before calling a release done.
+- The status line is empty until the first API turn: `ctx` shows an empty bar or ring and Claude Code shows `0 tokens`. Send one prompt before judging what a segment displays. Ring style does print the token numbers when the width allows.
+- To exercise the installed plugin with a throwaway config on largo without touching the user's files: `claude --settings <file>` whose `statusLine.command` is `CLAUDE_CONFIG_DIR=<dir> bash ~/.claude/claude-statusline/scripts/statusline-launch.sh`. The launcher finds `plugins/` beside its own home, the renderer reads `<dir>/statusline.json`.
+- adagio Windows Terminal can be driven from largo through the guarded runner `MerlynUiCtl` (`@exec wt.exe -w new -d <dir> pwsh -NoLogo -NoExit -Command claude`, then `ctl act`/`shot` with `-Hwnd` and `-ExpectTitle`). The new window's handle is printed in the `exec … -> snapped:` line. A new folder triggers the workspace-trust prompt (Down, Enter).
+- Truth for "what does this session render": `statusLine.command` in `~/.claude/settings.json`, then `installed_plugins.json` for the launcher's target. Compare script folders with `diff -rq` against the installed cache.
