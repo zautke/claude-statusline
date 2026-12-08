@@ -57,10 +57,20 @@
 - [x] CI blocked repo-wide (2026-11-16→24): check-run annotation "recent account payments have failed or your spending limit needs to be increased". Root-caused 2026-11-24; repo made **public 2026-11-25** (user decision), Actions restored; #19/#20 had merged with zero-step CI runs. PR #17's CI then ran green (ubuntu/macos/plugin/pwsh all pass).
 - [x] Remove `fit.resize_watch` / resize-watch (PR #21, released as 2.4.0). Live-fire proof on 2.1.326: re-render 0.8–2.1 s after resize, no settings writes.
 - [x] Tag 2.1.0/2.2.0/2.3.0/2.3.1 (backfilled 2026-11-25), 2.4.0, 3.0.0. Promote development → main as 3.0.0 (PR #23, merge `8d5ba83`). Release records backfilled (kb project + org logs, both memory files).
-- [ ] PR #17 (`feat/radial-indicators`): CI now green; still needs rebase onto `development` (drops duplicate token-count commit `c4cb2cb`), removal of committed `lab/radial/__pycache__/*.pyc`, then review and merge decision.
+- [x] PR #17 (`feat/radial-indicators`): merged 2026-11-25, released in 3.1.0 (ring style experimental, bash only).
 - [ ] User's live `~/.claude/settings.json` still carries a `# bsl-cols=` nonce in `statusLine.command` (inert since 2.4.0; the resets toggle still uses the mechanism). Leave unless the user wants it stripped.
-- [ ] Remove `fit.resize_watch` / `scripts/resize-watch.{sh,ps1}` / settings-nonce machinery: Claude Code 2.1.326 re-runs the status line on terminal resize natively (#76988 closed as completed; #107291). User chose report-only on 2026-11-24.
-- [ ] Release tags missing for 2.1.0 / 2.2.0 / 2.3.1 (only `claude-statusline@2.0.0` and `braisenly-statusline@1.1.0` exist); check the release protocol before tagging.
+- [x] (done in 2.4.0, PR #21) Remove `fit.resize_watch` / `scripts/resize-watch.{sh,ps1}` / settings-nonce machinery: Claude Code 2.1.326 re-runs the status line on terminal resize natively (#76988 closed as completed; #107291). User chose report-only on 2026-11-24.
+- [x] (backfilled 2026-11-25) Release tags missing for 2.1.0 / 2.2.0 / 2.3.1 (only `claude-statusline@2.0.0` and `braisenly-statusline@1.1.0` exist); check the release protocol before tagging.
+
+## Open (2026-12-08)
+
+- [x] Audit both hosts for unmerged plugin work (caches, marketplace clones, launcher dirs, adagio clones, worktrees, stashes, branches): none (2026-12-07).
+- [x] Live verification of PR #20 (decimal token count), logged in the kb run ledger: largo bash and adagio PowerShell PASS (2026-12-07); largo installed launcher PASS (2026-12-08).
+- [x] largo live status line moved from the `radial` worktree to the installed launcher, keeping the ring style (user choice 2026-12-08).
+- [ ] `main` `270263b` is a PR-less local merge at 3.1.0 (no MAJOR bump). User decides whether to promote as 4.0.0 by PR.
+- [ ] Org `sign_in` hook fails on both hosts (`No module named sign_in`); belongs to the dot-agents hooks, not this repo.
+- [ ] adagio sshd port 22 closed (2026-12-08); user is fixing it. Then copy `~/.cache/claude-statusline-evidence/20261208-launcher/*` to adagio `C:\Users\me\.cache\claude-statusline-evidence\20261207-tok\`.
+- [ ] Remove the `radial` worktree (`feat/radial-indicators`, merged, remote gone) once the laboratory no longer needs it; the live status line no longer depends on it.
 
 ## Open (2026-11-09) — public release
 
@@ -71,7 +81,7 @@
 - [ ] Draft PRs into `development`; review bots addressed
 - [ ] Version bump + CHANGELOG + tag per kb release protocol; release-record surfaces (kb project log, org log, memories)
 - [ ] Promote to `main`
-- [ ] User OK, then `gh repo edit --visibility public`; add topics and homepage
+- [x] Repo made public 2026-11-25 (user decision). Topics and homepage still open.
 
 ## Radial indicators (2026-11-13 →)
 

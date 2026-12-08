@@ -23,12 +23,14 @@ A Claude Code status line (bash + PowerShell) that fits any terminal width while
 | 13. Release 2.0.0, hosts on `main` | done 2026-10-21 | #11, tag `claude-statusline@2.0.0` |
 | 14. Public release: professional README with animated width-shrink demo, all platforms, full config reference | in progress 2026-11-09 | branch `docs/public-readme` |
 | 15. Simplify / de-over-engineer the codebase, behaviour-preserving | in progress 2026-11-09 | branch `refactor/simplify-codebase` |
-| 16. Switch repo visibility to public | waiting on user OK | repo is PRIVATE as of 2026-11-09 |
+| 16. Switch repo visibility to public | done 2026-11-25 | user decision; Actions restored |
+| 17. Remove the resize watcher (upstream re-renders on resize) | done 2026-11-25 | PR #21, 2.4.0 |
+| 18. Token count in decimal units, like Claude Code | done 2026-11-17; live-verified 2026-12-07/08 | PR #20; kb run ledger |
 
 ## Current facts
 
-- Claude Code exports `COLUMNS`/`LINES` (v2.1.153+); the renderer reads the pty width directly first. Terminal resize is not a re-render trigger (anthropics/claude-code#76988, open; our measurements commented there).
-- Resize-to-refit latency ~2.1 s: 0.4 s watcher, 1.7 s Claude Code settings reload. Floor until upstream ships the trigger.
+- Claude Code exports `COLUMNS`/`LINES` (v2.1.153+); the renderer reads the pty width directly first. Since Claude Code 2.1.326 a terminal resize re-runs the status line (anthropics/claude-code#107291; #76988 closed); the resize watcher was removed in 2.4.0.
+- Tokens are shown in decimal units (1000), matching Claude Code's own counter and `/context`; disk sizes stay binary.
 - Default is one row. `fit.rows: 2` stacks labels+bars over values with aligned separators; leading pad uses U+2800 because Claude Code trims leading whitespace per row.
 - Versioning: plugins follow the external mandate, per kb addendum 2026-10-16: plain SemVer, tag `claude-statusline@X.Y.Z` (until 1.1.0, `braisenly-statusline@X.Y.Z`).
 - Identity: `claude-statusline@claude-statusline`, marketplace in this repo (`source: "."`), Claude Code only. `config/identity.env` is the SSoT for scripts and tests.
@@ -52,7 +54,7 @@ A Claude Code status line (bash + PowerShell) that fits any terminal width while
 | R1. Feasibility research and first design (single-glyph ring, no track) | done 2026-11-13; **superseded** by the track requirement | PR #17, `docs/superpowers/specs/2026-11-13-radial-indicators-design.md` |
 | R2. Spike: foreground ring in iTerm2 and the real status line | done 2026-11-14 | kb ledger Part A |
 | R3. Laboratory: neutral empty track + coloured fill, theme-independent | in progress; E-001…E-005 done, mechanism and grey rule confirmed on iTerm2, six themes | kb `projects/claude-statusline/laboratory/claude-statusline-radial-indicators-laboratory-ledger-append-only`; `lab/radial/` at `e56988c` |
-| R3b. Live trial in the user's status line; cell-fitted ring with notches (E-008); gradient along the arc tried and rejected (E-009) | done 2026-11-15; user approved the solid-colour ring | `f6bc23f` on `feat/radial-indicators`; kb ledger L-001, E-008, E-009 |
+| R3b. Live trial in the user's status line; cell-fitted ring with notches (E-008); gradient along the arc tried and rejected (E-009) | done 2026-11-15; user approved the solid-colour ring; shipped as experimental `style: ring` in 3.1.0 (PR #17); live on largo through the installed launcher since 2026-12-08 | `f6bc23f` on `feat/radial-indicators`; kb ledger L-001, E-008, E-009 |
 | R4. Background discovery (E-006), cell-geometry input, Windows Terminal, ssh sessions, `NO_COLOR` form | not started | |
 | R5. Revise design doc and plan from the ledger; build (`style: bar \| ring`, 202-glyph font, grey rule, installers, tests, README) | not started; the plan of 2026-11-14 (`756a397`) is stale | |
 | R6. Agentic configuration skill packaged with the public release | not started; depends on R3–R4 | user goal 2026-11-14 |
