@@ -20,13 +20,16 @@ export function loadConfig(raw) {
 
 export const fiveHour = (rateLimits) => (rateLimits || []).find((w) => w.kind === 'five_hour')
 
+// The usage figures are what the last response reported; after a long idle the window may already have reset.
+const isDead = (win, now) => Date.parse((win && win.resetsAt) || '') <= now
+
 // What the user's reply to a pause grants: pause rules up to `at` stay quiet until that window resets.
 // A time bound, not a resetsAt string match, so a reset time that differs by a second cannot re-arm the rule.
 export const resume = (rule, win, now) => ({ at: rule.at, until: Date.parse((win && win.resetsAt) || '') || now + 5 * 3600e3 })
 
 // The highest pause rule the 5h window has crossed, above what the user already resumed past in this window.
 export function duePause(win, rules, resumed, now) {
-  if (!win) return undefined
+  if (!win || isDead(win, now)) return undefined
   const floor = resumed && now < resumed.until ? resumed.at : 0
   const due = rules.filter((r) => r.action === 'pause' && win.percentUsed >= r.at && r.at > floor)
   return due[due.length - 1]
@@ -48,7 +51,7 @@ export function resetText(resetsAt, now) {
 export function usageLine(rateLimits, now) {
   const parts = []
   for (const w of rateLimits || []) {
-    if (w.kind === 'five_hour') parts.push(`5h ${w.percentUsed}% (${resetText(w.resetsAt, now)})`)
+    if (w.kind === 'five_hour') { if (!isDead(w, now)) parts.push(`5h ${w.percentUsed}% (${resetText(w.resetsAt, now)})`) }
     else if (w.kind === 'seven_day') parts.push(`7d ${w.percentUsed}%`)
     else if (w.kind === 'spend_limit') parts.push(`spend ${w.percentUsed}%`)
   }

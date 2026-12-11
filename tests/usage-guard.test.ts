@@ -34,7 +34,8 @@ test('a resume keeps lower rules quiet until the window resets; higher rules sti
   const r = resume(P85, win(86), NOW)
   expect(duePause(win(90), [P85, P95], r, NOW)).toBeUndefined()
   expect(duePause(win(96), [P85, P95], r, NOW)).toEqual(P95)
-  expect(duePause(win(86), [P85, P95], r, Date.parse(R) + 1000)).toEqual(P85)
+  const next = { kind: 'five_hour', percentUsed: 86, resetsAt: '2026-12-11T20:30:00Z' } // the following window
+  expect(duePause(next, [P85, P95], r, Date.parse(R) + 1000)).toEqual(P85)
   const r95 = resume(P95, win(96), NOW)
   expect(duePause(win(97), [P85, P95], r95, NOW)).toBeUndefined()
 })
@@ -51,4 +52,10 @@ test('usageLine formats the windows it has, and nothing without data', () => {
   expect(line).toMatch(/^5h 62% \(resets \d\d:\d\d, 3h30m left\) · 7d 41%$/)
   expect(usageLine([], NOW)).toBe('')
   expect(usageLine(undefined, NOW)).toBe('')
+})
+
+test('a window whose reset time has passed is dead: no pause, no 5h line', () => {
+  const after = Date.parse(R) + 1000
+  expect(duePause(win(99), [P85], undefined, after)).toBeUndefined()
+  expect(usageLine([win(99), { kind: 'seven_day', percentUsed: 41 }], after)).toBe('7d 41%')
 })

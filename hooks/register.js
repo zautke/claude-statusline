@@ -1,5 +1,6 @@
 // claude-statusline mod: the immediate /statusline-resets command. It answers itself (no model turn) by
-// running the resets-toggle twin script for this platform. Needs Claude Code 2.1.286 or later.
+// running the resets-toggle twin script for this platform; and the usage guard (5h usage in context, pause rules).
+// Needs Claude Code 2.1.345 or later (plugin.json engines): the guard hooks events older builds do not know.
 // The command name must equal RESETS_COMMAND_NAME in config/identity.env (asserted by tests/test-package.sh).
 
 import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine } from './usage-guard.js'
@@ -28,13 +29,18 @@ let guard = DEFAULTS
 let paused // { rule, win } while a pause stands unanswered
 let resumed // { at, until }: what the user's last reply to a pause allowed (usage-guard.js resume)
 let mainTurn // the main loop's running turn, for the abort fallback
-let mainSteps = 0 // model requests of that turn made while paused
+let mainSteps = 0 // main-loop model requests since its first denied call
+let mainDenied = false // the main loop has had a call denied in this pause
 const PERSON = ['composer', 'bridge', 'sdk'] // prompt origins that are the person's own (PromptOrigin)
 const DENY = (p) => `USAGE PAUSE: 5h usage is ${p.win.percentUsed}% (pause rule ${p.rule.at}%). Make no more tool calls. ` +
   'Write a short progress report (what is done, what is left, how to resume), then stop. The user decides when to continue.'
 
 async function readGuard($) {
-  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${(await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))}/.claude`
+  // Windows resolves the profile from USERPROFILE, as Claude Code and the PowerShell renderer do; Git Bash's HOME differs.
+  const home = (await $.env.get('OS')) === 'Windows_NT'
+    ? (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+    : (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
   try { guard = loadConfig(await $.fs.read(`${dir}/statusline.json`)) } catch { guard = DEFAULTS }
 }
 
@@ -51,6 +57,7 @@ async function checkPause($, rateLimits) {
   if (!rule) return
   paused = { rule, win }
   mainSteps = 0
+  mainDenied = false
   const head = `⏸ Usage guard: 5h usage ${win.percentUsed}% reached the ${rule.at}% pause rule`
   $.ui.status(`${head}. Reply to resume.`) // pinned under the prompt until the reply (a toast lasts 60 s at most)
   $.ui.toast(`${head}.`)
@@ -93,14 +100,15 @@ export function register(on) {
   })
 
   on('turn.start', ($, e, next) => {
-    if (e.agentId === undefined) { mainTurn = e.turnId; mainSteps = 0 }
+    if (e.agentId === undefined) { mainTurn = e.turnId; mainSteps = 0; mainDenied = false }
     return next(e)
   })
 
-  // Fallback for a main loop that keeps calling tools after the deny: it gets two requests to stop by itself.
+  // Fallback for a main loop that keeps calling tools after the deny: counted from its first denied call (a request
+  // made before it knew of the pause does not count), it gets two requests to report and stop by itself.
   // turn.step streams, so its hook is an async generator that forwards the stream.
   on('turn.step', async function* ($, e, next) {
-    if (paused && e.agentId === undefined && ++mainSteps > 2 && mainTurn) $.turn.abort({ turnId: mainTurn }).catch(() => {})
+    if (paused && mainDenied && e.agentId === undefined && ++mainSteps > 2 && mainTurn) $.turn.abort({ turnId: mainTurn }).catch(() => {})
     return yield* next(e)
   })
 
@@ -110,7 +118,9 @@ export function register(on) {
   // long subagent run, whether or not session.measure fires for it.
   on('tool.call', async ($, e, next) => {
     if (!paused) try { await checkPause($, (await $.session.usage()).rateLimits) } catch {}
-    return paused ? { deny: DENY(paused) } : next(e)
+    if (!paused) return next(e)
+    if (e.agentId === undefined) mainDenied = true
+    return { deny: DENY(paused) }
   }).catch(($, e, next) => (paused && !next.called ? { deny: DENY(paused) } : next(e))) // a failed guard still holds a pause
 
   on('prompt.submit', async ($, e, next) => {

@@ -9,7 +9,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ### Minor changes
 
-- **Usage guard** (mod, Claude Code ≥ 2.1.345): injects the 5-hour usage line into the model's context with each typed prompt, and enforces a configurable ruleset (`usage_guard` in `statusline.json`). The default rule pauses at 85%: every tool call in every loop is refused with a stop-and-report instruction, the pause is shown in the transcript and pinned under the prompt, and the person's next typed prompt resumes. `note` rules add a message to the context. Same behaviour on macOS and Windows. CI's mod tests move to Claude Code 2.1.345.
+- **Usage guard** (mod, Claude Code ≥ 2.1.345, declared as `engines` in plugin.json; `/statusline-resets` now needs it too): injects the 5-hour usage line into the model's context with each typed prompt, and enforces a configurable ruleset (`usage_guard` in `statusline.json`). The default rule pauses at 85%: every tool call in every loop is refused with a stop-and-report instruction, the pause is shown in the transcript and pinned under the prompt, and the person's next typed prompt resumes. `note` rules add a message to the context. Same behaviour on macOS and Windows. CI's mod tests move to Claude Code 2.1.345.
 
 ## [3.1.0] — 2026-11-25
 

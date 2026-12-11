@@ -12,5 +12,8 @@
     "statusline",
     "fable",
     "drift"
-  ]
+  ],
+  "engines": {
+    "claude-code": ">=2.1.345"
+  }
 }
