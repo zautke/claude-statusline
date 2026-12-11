@@ -29,6 +29,7 @@ jq -e --arg m "$MARKETPLACE" --arg n "$PLUGIN_NAME" '.name==$m and (.plugins|len
 jq -e '.skill_name=="configure-statusline" and (.evals|length)==5' "$plugin/skills/configure-statusline/evals/evals.json" >/dev/null || fail 'skill evals'
 # Reset-toggle identity keys exist (usage sites are asserted as they land).
 [[ ${RESETS_COMMAND_NAME:-} == statusline-resets ]] || fail 'identity RESETS_COMMAND_NAME'
+[[ ${HELP_COMMAND_NAME:-} == statusline-help ]] || fail 'identity HELP_COMMAND_NAME'
 [[ ${URL_SCHEME:-} == claude-statusline ]] || fail 'identity URL_SCHEME'
 # Claude Code only: no other client's manifests ship.
 for m in plugin.json .codex-plugin .github/plugin .agents/plugins interface.json; do
@@ -64,7 +65,7 @@ command_name_literals() { grep -oE "(name|command): *['\"][^'\"]*['\"]" | sed -E
 reg_names=$(command_name_literals <"$plugin/hooks/register.js")
 [[ -n $reg_names ]] || fail 'register.js: no command name found'
 while IFS= read -r n; do
-  [[ $n == "$RESETS_COMMAND_NAME" ]] || fail "register.js command name '$n' differs from identity.env RESETS_COMMAND_NAME"
+  [[ $n == "$RESETS_COMMAND_NAME" || $n == "$HELP_COMMAND_NAME" ]] || fail "register.js command name '$n' is neither identity.env RESETS_COMMAND_NAME nor HELP_COMMAND_NAME"
 done <<<"$reg_names"
 reg_scripts=$(grep -oE 'scripts/[A-Za-z0-9_.-]+' "$plugin/hooks/register.js" | sort -u | tr '\n' ' ')
 [[ $reg_scripts == 'scripts/resets-toggle.ps1 scripts/resets-toggle.sh ' ]] || fail "register.js builds unexpected script paths: $reg_scripts"

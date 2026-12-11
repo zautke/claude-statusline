@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 // @ts-ignore: plain JS module of this plugin
-import { DEFAULTS, loadConfig, duePause, dueNotes, resume, usageLine } from '../hooks/usage-guard.js'
+import { DEFAULTS, loadConfig, duePause, dueNotes, resume, usageLine, wantsResume } from '../hooks/usage-guard.js'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const R = '2026-12-11T15:30:00Z' // window reset, 3h30m after NOW
@@ -58,4 +58,18 @@ test('a window whose reset time has passed is dead: no pause, no 5h line', () =>
   const after = Date.parse(R) + 1000
   expect(duePause(win(99), [P85], undefined, after)).toBeUndefined()
   expect(usageLine([win(99), { kind: 'seven_day', percentUsed: 41 }], after)).toBe('7d 41%')
+})
+
+test('wantsResume accepts only a leading resume word, standing alone, in a first sentence that asks nothing', () => {
+  const W = DEFAULTS.resumeWords
+  for (const t of ['resume', 'Resume: finish the PR', '  CONTINUE  ', 'override - go', 'continue.', 'resume. then a question?', 'resume\nwhy?', 'continue\u2014fine'])
+    expect(wantsResume(t, W)).toBe(true)
+  for (const t of ['', 'resume?', 'continue what?', 'continue with statusline.json?', 'resume at 3.5%?', 'resume.now?', 'resumed', 'resumes work', 'resume2', 'please resume', 'git status', 'ok', 'go on', '/resume'])
+    expect(wantsResume(t, W)).toBe(false)
+})
+
+test('loadConfig reads resume_words: single words, lower-cased; none valid keeps the defaults', () => {
+  expect(loadConfig('{"usage_guard":{"resume_words":["Go","x y",3,""]}}').resumeWords).toEqual(['go'])
+  expect(loadConfig('{"usage_guard":{"resume_words":[]}}').resumeWords).toEqual(DEFAULTS.resumeWords)
+  expect(loadConfig('{"usage_guard":{}}').resumeWords).toEqual(['resume', 'continue', 'override'])
 })
