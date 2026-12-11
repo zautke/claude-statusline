@@ -1,6 +1,9 @@
 // claude-statusline mod: the immediate /statusline-resets command. It answers itself (no model turn) by
-// running the resets-toggle twin script for this platform. Needs Claude Code 2.1.286 or later.
+// running the resets-toggle twin script for this platform; and the usage guard (5h usage in context, pause rules).
+// Needs Claude Code 2.1.345 or later (plugin.json engines): the guard hooks events older builds do not know.
 // The command name must equal RESETS_COMMAND_NAME in config/identity.env (asserted by tests/test-package.sh).
+
+import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine } from './usage-guard.js'
 
 const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
 const FLAGS = new Map([
@@ -20,8 +23,52 @@ async function runToggle($, flags) {
   return $.process.run(argv)
 }
 
+// ---- usage guard: 5h usage into context, and a hard pause at a configured threshold ----
+// ponytail: state lives in module variables, so a mod reload forgets a pause in progress; move to $.state if that bites.
+let guard = DEFAULTS
+let paused // { rule, win } while a pause stands unanswered
+let resumed // { at, until }: what the user's last reply to a pause allowed (usage-guard.js resume)
+let mainTurn // the main loop's running turn, for the abort fallback
+let mainSteps = 0 // main-loop model requests since its first denied call
+let mainDenied = false // the main loop has had a call denied in this pause
+const PERSON = ['composer', 'bridge', 'sdk'] // prompt origins that are the person's own (PromptOrigin)
+const DENY = (p) => `USAGE PAUSE: 5h usage is ${p.win.percentUsed}% (pause rule ${p.rule.at}%). Make no more tool calls. ` +
+  'Write a short progress report (what is done, what is left, how to resume), then stop. The user decides when to continue.'
+
+async function readGuard($) {
+  // Windows resolves the profile from USERPROFILE, as Claude Code and the PowerShell renderer do; Git Bash's HOME differs.
+  const home = (await $.env.get('OS')) === 'Windows_NT'
+    ? (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+    : (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
+  try { guard = loadConfig(await $.fs.read(`${dir}/statusline.json`)) } catch { guard = DEFAULTS }
+}
+
+function endPause($) {
+  paused = undefined
+  $.ui.status(undefined)
+}
+
+// Starts a pause when a pause rule is due. `paused` is set before the first await, so two callers cannot both start one.
+async function checkPause($, rateLimits) {
+  if (!guard.enabled || paused) return
+  const win = fiveHour(rateLimits)
+  const rule = duePause(win, guard.rules, resumed, Date.now())
+  if (!rule) return
+  paused = { rule, win }
+  mainSteps = 0
+  mainDenied = false
+  const head = `⏸ Usage guard: 5h usage ${win.percentUsed}% reached the ${rule.at}% pause rule`
+  $.ui.status(`${head}. Reply to resume.`) // pinned under the prompt until the reply (a toast lasts 60 s at most)
+  $.ui.toast(`${head}.`)
+  await $.session.append({ message: { type: 'system', content: [{ type: 'text', text:
+    `${head} (${resetText(win.resetsAt, Date.now())}). Every agent has been told to stop and report. ` +
+    'Reply with how you want to proceed; your reply resumes work.' }] } }).catch(() => {})
+}
+
 export function register(on) {
   on('session.start', async ($, e, next) => {
+    await readGuard($)
     runToggle($, ['--sync']).catch(() => {})
     try {
       await $.command.register({
@@ -44,5 +91,61 @@ export function register(on) {
     } catch (err) {
       return { text: 'claude-statusline: toggle failed: ' + (err && err.message ? err.message : String(err)) }
     }
+  })
+
+  on('session.measure', async ($, e, next) => {
+    const r = await next(e)
+    await checkPause($, e.rateLimits)
+    return r
+  })
+
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) { mainTurn = e.turnId; mainSteps = 0; mainDenied = false }
+    return next(e)
+  })
+
+  // Fallback for a main loop that keeps calling tools after the deny: counted from its first denied call (a request
+  // made before it knew of the pause does not count), it gets two requests to report and stop by itself.
+  // turn.step streams, so its hook is an async generator that forwards the stream.
+  on('turn.step', async function* ($, e, next) {
+    if (paused && mainDenied && e.agentId === undefined && ++mainSteps > 2 && mainTurn) $.turn.abort({ turnId: mainTurn }).catch(() => {})
+    return yield* next(e)
+  })
+
+  // Every tool call in every loop (main, subagents, background and workflow agents). `tool.call`, not
+  // `classic.PreToolUse`: only its input says which loop is calling (e.agentId), and a deny here comes first.
+  // The usage read is free ($.session.usage() without a breakdown) and catches a threshold crossed during a
+  // long subagent run, whether or not session.measure fires for it.
+  on('tool.call', async ($, e, next) => {
+    if (!paused) try { await checkPause($, (await $.session.usage()).rateLimits) } catch {}
+    if (!paused) return next(e)
+    if (e.agentId === undefined) mainDenied = true
+    return { deny: DENY(paused) }
+  }).catch(($, e, next) => (paused && !next.called ? { deny: DENY(paused) } : next(e))) // a failed guard still holds a pause
+
+  on('prompt.submit', async ($, e, next) => {
+    // The person's own typed prompt answers a pause. A slash command or anyone else's prompt (a finished
+    // agent's notification, a schedule, a plugin) does not: while paused it only learns that work is held.
+    const person = PERSON.includes(e.origin?.kind) && !e.command
+    if (person) await readGuard($)
+    if (!guard.enabled) {
+      if (paused) endPause($) // turned off in the config while paused: never leave tools denied
+      return next(e)
+    }
+    const context = [...(e.context || [])]
+    if (!person) {
+      if (!paused) return next(e)
+      context.push(`[usage guard] Work is paused at ${paused.win.percentUsed}% of the 5h limit until the user replies. Do not call tools or start agents; note this briefly and stop.`)
+      return next({ ...e, context })
+    }
+    if (paused) {
+      resumed = resume(paused.rule, paused.win, Date.now())
+      context.push(`[usage guard] The user resumed after a usage pause at ${paused.win.percentUsed}% (rule ${paused.rule.at}%). Follow their instruction on how to proceed.`)
+      endPause($)
+    }
+    const { rateLimits } = await $.session.usage()
+    if (guard.inject && rateLimits.length) context.push(`[usage] ${usageLine(rateLimits, Date.now())}`)
+    for (const n of dueNotes(fiveHour(rateLimits), guard.rules)) if (n.message) context.push(`[usage guard ${n.at}%] ${n.message}`)
+    return next({ ...e, context })
   })
 }
