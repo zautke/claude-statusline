@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { helpPage, TOPICS, RESERVE_ROWS, DEFAULT_ROWS } from '../hooks/help.js'
 
 const topics = Object.keys(TOPICS)
-const sizes = [[80, 24], [40, 24], [206, 44], [120, 15], [60, 12]]
+const sizes = [[80, 24], [40, 24], [206, 44], [120, 15], [60, 12], [80, 13], [80, 12], [26, 14]]
 
 test('every page of every topic fits the terminal: no line wider, no page taller', () => {
   for (const [cols, rows] of sizes) for (const t of topics) {
@@ -11,9 +11,9 @@ test('every page of every topic fits the terminal: no line wider, no page taller
     const pages = Number((first.split('\n')[0].match(/\(\d+\/(\d+)\)/) || [0, 1])[1])
     for (let n = 1; n <= pages; n++) {
       const lines = helpPage(t === 'index' ? `${n}` : `${t} ${n}`, cols, rows).split('\n')
-      expect(lines.length <= Math.max(6, rows - RESERVE_ROWS)).toBe(true)
+      expect(lines.length <= Math.max(1, rows - RESERVE_ROWS)).toBe(true)
       lines[0] = 'claude-statusline: ' + lines[0] // the label Claude Code puts before a plugin's answer
-      for (const l of lines) expect([...l].length <= cols - 6).toBe(true)
+      for (const l of lines) expect([...l].length <= Math.max(20, cols - 6)).toBe(true)
     }
   }
 })
@@ -32,6 +32,12 @@ test('a wrapped "term   text" line hangs its continuation under the text', () =>
   const i = lines.findIndex((l: string) => l.startsWith('  fit.ladder         '))
   expect(i > 0).toBe(true)
   expect(lines[i + 1].startsWith(' '.repeat(21)) && lines[i + 1][21] !== ' ').toBe(true)
+})
+
+test('a terminal too short for a header, a footer and one line gets one line saying how many rows it needs', () => {
+  expect(helpPage('guard', 80, 11)).toBe('Too short to show help: needs 12 rows.')
+  expect(helpPage('', 80, 5)).toBe('Too short to show help: needs 12 rows.')
+  expect(helpPage('guard', 80, 12).split('\n').length).toBe(3) // header, one line, footer
 })
 
 test('index lists every topic; a bad topic names the valid ones; page numbers clamp', () => {

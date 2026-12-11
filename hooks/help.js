@@ -150,10 +150,13 @@ export function helpPage(args, columns, rows) {
   const name = topic === 'index' ? '' : ` ${topic}`
   const head = (n, pages) => `statusline-help${name}` + (pages > 1 ? ` (${n}/${pages})` : '')
   const more = (n) => `-- more: /statusline-help${name} ${n} --`
-  const edges = wrapLine(head(99, 99), width - LABEL).length + Math.max(wrapLine(more(99), width).length, wrapLine(TIP, width).length) // the most rows they take
-  const size = Math.max(4, (rows || DEFAULT_ROWS) - RESERVE_ROWS - edges)
+  // The first line follows Claude Code's label; with under 16 cells left beside it, the label keeps a line to itself.
+  const opening = (t) => (width - LABEL >= 16 ? wrapLine(t, width - LABEL) : ['', ...wrapLine(t, width)])
+  const edges = opening(head(99, 99)).length + Math.max(wrapLine(more(99), width).length, wrapLine(TIP, width).length) // the most rows they take
+  const size = (rows || DEFAULT_ROWS) - RESERVE_ROWS - edges
+  if (size < 1) return opening(`Too short to show help: needs ${RESERVE_ROWS + edges + 1} rows.`).join('\n')
   const pages = Math.ceil(lines.length / size)
   const n = Math.min(Math.max(1, want || 1), pages)
   const foot = n < pages ? more(n + 1) : topic === 'index' ? TIP : ''
-  return [...wrapLine(head(n, pages), width - LABEL), ...lines.slice((n - 1) * size, n * size), ...(foot ? wrapLine(foot, width) : [])].join('\n')
+  return [...opening(head(n, pages)), ...lines.slice((n - 1) * size, n * size), ...(foot ? wrapLine(foot, width) : [])].join('\n')
 }
