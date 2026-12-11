@@ -1,8 +1,10 @@
 // claude-statusline mod: the immediate /statusline-resets command. It answers itself (no model turn) by
-// running the resets-toggle twin script for this platform; and the usage guard (5h usage in context, pause rules).
+// running the resets-toggle twin script for this platform; the immediate /statusline-help manual (help.js), paged
+// to the terminal's height; and the usage guard (5h usage in context, pause rules).
 // Needs Claude Code 2.1.345 or later (plugin.json engines): the guard hooks events older builds do not know.
-// The command name must equal RESETS_COMMAND_NAME in config/identity.env (asserted by tests/test-package.sh).
+// Command names must equal RESETS_COMMAND_NAME / HELP_COMMAND_NAME in config/identity.env (tests/test-package.sh).
 
+import { helpPage, DEFAULT_ROWS } from './help.js'
 import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine } from './usage-guard.js'
 
 const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
@@ -21,6 +23,22 @@ async function runToggle($, flags) {
     ? ['pwsh', '-NoProfile', '-NonInteractive', '-File', $.plugin.root + '/scripts/resets-toggle.ps1', ...flags]
     : ['bash', $.plugin.root + '/scripts/resets-toggle.sh', ...flags]
   return $.process.run(argv)
+}
+
+// The terminal's height, read from the tty of the nearest ancestor that has one (Claude Code's own), as the
+// renderer reads the live width; the command's presentation carries the width but not the height.
+const TTY_ROWS = 'p=$PPID; for i in 1 2 3 4 5; do t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d " "); ' +
+  '[ -n "$t" ] && [ -r "/dev/$t" ] && stty size <"/dev/$t" 2>/dev/null && exit 0; ' +
+  'p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d " "); [ -n "$p" ] || break; done; exit 1'
+
+async function terminalRows($) {
+  try {
+    const r = (await $.env.get('OS')) === 'Windows_NT'
+      ? await $.process.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command', '$Host.UI.RawUI.WindowSize.Height'])
+      : await $.process.run(['bash', '-c', TTY_ROWS])
+    const rows = Number(r.stdout.trim().split(/\s+/)[0])
+    return r.exitCode === 0 && rows > 0 ? rows : DEFAULT_ROWS
+  } catch { return DEFAULT_ROWS }
 }
 
 // ---- usage guard: 5h usage into context, and a hard pause at a configured threshold ----
@@ -78,6 +96,14 @@ export function register(on) {
         immediate: true,
       })
     } catch {}
+    try {
+      await $.command.register({
+        name: 'statusline-help',
+        description: 'Manual for claude-statusline: status line, reset times, usage guard, drift control',
+        argumentHint: '[topic] [page]',
+        immediate: true,
+      })
+    } catch {}
     return next(e)
   })
 
@@ -92,6 +118,9 @@ export function register(on) {
       return { text: 'claude-statusline: toggle failed: ' + (err && err.message ? err.message : String(err)) }
     }
   })
+
+  on('command.run', { command: 'statusline-help' }, async ($, e) =>
+    ({ text: helpPage(e.args, e.presentation?.columns, await terminalRows($)), isTextDisplayOnly: true }))
 
   on('session.measure', async ($, e, next) => {
     const r = await next(e)

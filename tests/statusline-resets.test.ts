@@ -5,6 +5,8 @@ type Result = { exitCode: number; stdout: string; stderr: string }
 
 // Registers every stub the mod can reach. `answer(argv)` decides each process.run reply:
 // a Result resolves, a string rejects the call ({ deny }).
+const resetsRegs = (regs: any[]) => regs.filter((r) => r.name === 'statusline-resets')
+
 function stubs(on: any, opts: { os?: string; answer?: (argv: string[]) => Result | string; registerDeny?: boolean } = {}) {
   const runs: string[][] = []
   const regs: any[] = []
@@ -35,14 +37,14 @@ async function start($: any) {
 test('session.start registers the exact command spec', async ($, on) => {
   const s = stubs(on, { os: 'Windows_NT' })
   await start($)
-  expect(s.regs.length).toBe(1)
-  expect(s.regs[0]).toMatchObject({
+  expect(resetsRegs(s.regs).length).toBe(1)
+  expect(resetsRegs(s.regs)[0]).toMatchObject({
     name: 'statusline-resets',
     argumentHint: '[toggle|on|off|clock|countdown|status]',
     immediate: true,
   })
-  expect(typeof s.regs[0].description).toBe('string')
-  expect(s.regs[0].description.length > 0).toBe(true)
+  expect(typeof resetsRegs(s.regs)[0].description).toBe('string')
+  expect(resetsRegs(s.regs)[0].description.length > 0).toBe(true)
 })
 
 test('session.start fires --sync through pwsh on Windows', async ($, on) => {
@@ -69,14 +71,15 @@ test('a rejected --sync does not stop registration', async ($, on) => {
   const s = stubs(on, { os: 'Windows_NT', answer: () => 'sync exploded' })
   await start($)
   expect(s.runs.length).toBe(1)
-  expect(s.regs.length).toBe(1)
-  expect(s.regs[0].name).toBe('statusline-resets')
+  expect(resetsRegs(s.regs).length).toBe(1)
+  expect(resetsRegs(s.regs)[0].name).toBe('statusline-resets')
 })
 
 test('a refused command.register does not break session.start', async ($, on) => {
   const s = stubs(on, { os: 'Windows_NT', registerDeny: true })
   await start($)
-  expect(s.regs.length).toBe(1)
+  expect(resetsRegs(s.regs).length).toBe(1)
+  expect(s.regs.map((r) => r.name)).toEqual(['statusline-resets', 'statusline-help']) // one refusal does not skip the other
 })
 
 const MAP: [string, string[]][] = [

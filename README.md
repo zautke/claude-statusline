@@ -1,6 +1,6 @@
 # Claude Status Line
 
-Claude Code plugin with configurable Bash and PowerShell status-line renderers, a configuration skill, and the `/drift-control` menu. This repository is the plugin's only source and its own marketplace.
+Claude Code plugin with configurable Bash and PowerShell status-line renderers, a configuration skill, a usage guard, the `/statusline-help` manual, and the `/drift-control` menu. This repository is the plugin's only source and its own marketplace.
 
 ## Install
 
@@ -29,6 +29,10 @@ The installer copies a small launcher to `~/.claude/claude-statusline/` and sets
 ### Upgrading from 2.0.0
 
 `claude plugin update` brings the new renderer and the `/statusline-resets` command, but not the `ctrl+x r` key binding or the click handler. Re-run the installer (the command above) once after updating to get them. If your `statusline.json` sets `fit.ladder`, add `"resets"` at the front of it, or set `"resets": false`; otherwise a narrow line drops other segments before the new reset text.
+
+## Help
+
+`/statusline-help` prints a man-page-style manual for the plugin, without starting a model turn: an index, then one topic per feature (`install`, `config`, `resets`, `guard`, `fable`, `drift`). Each page fits the terminal: it is wrapped to the terminal's width and cut to its height, and longer topics continue on numbered pages (`/statusline-help guard 2`). Needs Claude Code 2.1.345 or later.
 
 ## Configure
 

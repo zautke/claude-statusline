@@ -5,6 +5,12 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [3.3.0] — 2026-12-11
+
+### Minor changes
+
+- **`/statusline-help [topic] [page]`** (mod, immediate, no model turn): a man-page-style manual for every plugin feature, with topics `install`, `config`, `resets`, `guard`, `fable` and `drift`, plus an index. Each page is wrapped to the terminal's width and cut to its height, so nothing scrolls off the top of the viewport. The height is read from the terminal Claude Code runs in (24 rows when it cannot be read), and longer topics continue on numbered pages. The text is shown to you only and is never sent to the model. New identity constant `HELP_COMMAND_NAME`.
+
 ## [3.2.0] — 2026-12-11
 
 ### Minor changes
