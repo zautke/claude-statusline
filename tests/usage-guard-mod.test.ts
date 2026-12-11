@@ -50,7 +50,8 @@ test('crossing 85% pauses every loop and tells the person', async ($, on) => {
   w.pct = 86
   await measure($, w)
   expect(JSON.stringify(w.appends)).toContain('reached the 85% pause rule')
-  expect((w as any).status).toMatch(/Reply to resume\.$/)
+  expect((w as any).status).toMatch(/Start a prompt with "resume" to continue\.$/)
+  expect(JSON.stringify(w.appends)).toContain('Any other prompt is held back and not sent.')
   const main = await bash($)
   const sub = await bash($, 'a1')
   expect(main.deny).toMatch(/^USAGE PAUSE/)
@@ -77,7 +78,7 @@ test('the person reply resumes and is not re-paused by the same rule', async ($,
   const w = world(on, { pct: 86 })
   await start($)
   await measure($, w)
-  await person($, 'carry on, finish the tests only')
+  await person($, 'Resume: finish the tests only')
   expect(ctx(w)).toContain('The user resumed')
   expect((w as any).status).toBeUndefined()
   w.pct = 90
@@ -89,7 +90,7 @@ test('a higher pause rule still fires after a resume', async ($, on) => {
   const w = world(on, { pct: 86, config: '{"usage_guard":{"rules":[{"at":85,"action":"pause"},{"at":95,"action":"pause"}]}}' })
   await start($)
   await measure($, w)
-  await person($, 'go on')
+  await person($, 'continue')
   w.pct = 96
   expect((await bash($)).deny).toMatch(/pause rule 95%/)
 })
@@ -164,11 +165,48 @@ test('a window reset while paused keeps the pause until the person replies', asy
   expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
 })
 
-test('a slash command does not resume', async ($, on) => {
+test('a slash command does not resume: it is held back with the reason', async ($, on) => {
   const w = world(on, { pct: 86 })
   await start($)
   await measure($, w)
-  await $.prompt.submit({ text: '/statusline-resets status', wait: false, origin: { kind: 'composer' }, command: { name: 'statusline-resets', args: 'status' } })
+  const r = await $.prompt.submit({ text: '/statusline-resets status', wait: false, origin: { kind: 'composer' }, command: { name: 'statusline-resets', args: 'status' } })
+  expect(r.drop).toMatch(/^⏸ Usage guard: work is paused \(5h 86%, pause rule 85%, resets .*\)\. This command was not run: only a prompt that starts with "resume", "continue", or "override" continues/)
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('while paused, every typed prompt without a clear intent to continue is held back and never sent', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  for (const text of ['git status', 'run the tests', 'resume?', 'continue what?', 'please resume', 'resumed', 'ok', '']) {
+    const r = await person($, text)
+    expect(r.drop).toMatch(/This prompt was not sent: only a prompt that starts with "resume", "continue", or "override" continues, e\.g\. "resume: finish the PR"\. A question \("resume\?"\) does not\.$/)
+  }
+  expect(w.prompts.length).toBe(0) // none reached the model
+  expect((w as any).status).toMatch(/^⏸ Usage guard/) // the pause stands
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+  expect((await bash($, 'a1')).deny).toMatch(/^USAGE PAUSE/)
+  await person($, 'override - ship it')
+  expect(ctx(w)).toContain('The user resumed')
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('resume_words in the config replace the defaults', async ($, on) => {
+  const w = world(on, { pct: 86, config: '{"usage_guard":{"resume_words":["Proceed"]}}' })
+  await start($)
+  await measure($, w)
+  expect((await person($, 'resume')).drop).toMatch(/only a prompt that starts with "proceed" continues/)
+  await person($, 'proceed, carefully')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('an agent notification during a pause still enters, so its report is kept, but tools stay denied', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  const r = await $.prompt.submit({ text: '<task-notification>report</task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  expect(r.drop).toBeUndefined()
+  expect(ctx(w)).toContain('Work is paused')
   expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
 })
 

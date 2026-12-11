@@ -1,7 +1,8 @@
 // claude-statusline usage guard: pure rule logic, no engine calls, so tests drive it directly.
 // The engine wiring (events, deny, notices) lives in register.js.
 
-export const DEFAULTS = Object.freeze({ enabled: true, inject: true, rules: [{ at: 85, action: 'pause' }] })
+export const DEFAULTS = Object.freeze({ enabled: true, inject: true, rules: [{ at: 85, action: 'pause' }],
+  resumeWords: ['resume', 'continue', 'override'] })
 const ACTIONS = ['note', 'pause']
 
 // Reads `usage_guard` from statusline.json text. Absent or invalid falls back to DEFAULTS,
@@ -15,7 +16,22 @@ export function loadConfig(raw) {
     const ok = g.rules.filter((r) => r && Number.isFinite(r.at) && r.at > 0 && r.at <= 100 && ACTIONS.includes(r.action))
     if (ok.length || !g.rules.length) rules = ok // every rule invalid: keep the default pause; an explicit [] is honoured
   }
-  return { enabled: g.enabled !== false, inject: g.inject !== false, rules: [...rules].sort((a, b) => a.at - b.at) }
+  // Resume words: single words of letters; none valid falls back to the defaults, so a pause can always be answered.
+  const words = Array.isArray(g.resume_words) ? g.resume_words.filter((w) => typeof w === 'string' && /^\p{L}+$/u.test(w)) : []
+  return { enabled: g.enabled !== false, inject: g.inject !== false, rules: [...rules].sort((a, b) => a.at - b.at),
+    resumeWords: words.length ? words.map((w) => w.toLowerCase()) : DEFAULTS.resumeWords }
+}
+
+// Whether a prompt typed during a pause states, beyond doubt, that the user wants to continue: its first word is a
+// resume word, standing alone ("resumed", "continuer" are not), and its first sentence asks no question
+// ("continue?" asks, it does not order). Anything else is ambiguous, and ambiguity keeps the pause.
+export function wantsResume(text, words) {
+  const t = (text || '').trim()
+  const m = t.match(/^\p{L}+/u)
+  if (!m || !words.includes(m[0].toLowerCase())) return false
+  const rest = t.slice(m[0].length)
+  if (rest && !/^[\s.,:;!\u2013\u2014-]/u.test(rest)) return false
+  return !/^[^.!\n]*\?/.test(t)
 }
 
 export const fiveHour = (rateLimits) => (rateLimits || []).find((w) => w.kind === 'five_hour')

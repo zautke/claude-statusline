@@ -45,8 +45,8 @@ Fable usage is read from a machine-global cache. Refresh runs detached and uses 
 Needs Claude Code 2.1.345 or later. The plugin's mod watches the subscription's rolling 5-hour usage and acts on it, on macOS and Windows alike (no shell or Python involved):
 
 - **Usage in context.** Each prompt you type carries one line for the model, such as `5h 62% (resets 18:40, 2h05m left) · 7d 41%`. Nothing is added without a subscription or before the session's first response.
-- **Pause.** When 5h usage reaches a `pause` rule, every tool call in every loop (the main agent, subagents, background and workflow agents) is refused with an instruction to stop and write a short progress report. A notice in the transcript and a line pinned under the prompt say so: `⏸ Usage guard: 5h usage 86% reached the 85% pause rule (resets 18:40, 1h12m left)`. If the main agent keeps calling tools, its turn is aborted on its third request.
-- **Resume.** Your next typed prompt lifts the pause and tells the model you resumed; say how you want to proceed. That rule and any lower one stay quiet until the 5h window resets; a higher `pause` rule can still fire. Agent notifications and slash commands do not resume.
+- **Pause.** When 5h usage reaches a `pause` rule, every tool call in every loop (the main agent, subagents, background and workflow agents) is refused with an instruction to stop and write a short progress report. A notice in the transcript and a line pinned under the prompt say so: `⏸ Usage guard: 5h usage 86% reached the 85% pause rule. Start a prompt with "resume" to continue.` If the main agent keeps calling tools, its turn is aborted on its third request.
+- **Resume.** Only a typed prompt that states the intent to continue lifts the pause: its first word must be `resume`, `continue` or `override` (any case; `resume_words` changes the list), standing alone, with no question in its first sentence. `resume: finish the PR` resumes; `resume?`, `please resume`, `resumed` and `git status` do not. Every other prompt you type while paused, slash commands included, is held back and never sent, and you are told why and how to continue; any doubt keeps the pause. On resume the model is told you resumed and follows your instruction. That rule and any lower one stay quiet until the 5h window resets; a higher `pause` rule can still fire. An agent's notification still reaches the model during a pause, so its report is not lost, but tools stay refused.
 - **Notes.** A `note` rule adds its `message` to the model's context once usage passes it.
 
 Configure it in `statusline.json`. Without the key the guard is on, with one rule: pause at 85%. A key the guard cannot read falls back to that default, never to off.
@@ -64,6 +64,7 @@ Configure it in `statusline.json`. Without the key the guard is on, with one rul
 | `rules[].at` | | 5h usage percentage, above 0 and up to 100 |
 | `rules[].action` | | `note` or `pause` |
 | `rules[].message` | | Text a `note` rule adds |
+| `resume_words` | `["resume", "continue", "override"]` | Words that, first in a prompt, end a pause; single words of letters, any case |
 
 ## Reset times
 
