@@ -1,0 +1,54 @@
+import { expect, test } from 'claude-code/testing'
+// @ts-ignore: plain JS module of this plugin
+import { DEFAULTS, loadConfig, duePause, dueNotes, resume, usageLine } from '../hooks/usage-guard.js'
+
+const NOW = Date.parse('2026-12-11T12:00:00Z')
+const R = '2026-12-11T15:30:00Z' // window reset, 3h30m after NOW
+const P85 = { at: 85, action: 'pause' }
+const P95 = { at: 95, action: 'pause' }
+const win = (pct: number) => ({ kind: 'five_hour', percentUsed: pct, resetsAt: R })
+
+test('loadConfig falls back to the default pause, never to off', () => {
+  expect(loadConfig('')).toEqual(DEFAULTS)
+  expect(loadConfig('{bad')).toEqual(DEFAULTS)
+  expect(loadConfig('{"usage_guard":"nope"}')).toEqual(DEFAULTS)
+  expect(loadConfig('{"usage_guard":{"rules":[{"at":"x","action":"pause"}]}}').rules).toEqual(DEFAULTS.rules)
+})
+
+test('loadConfig reads a BOM-prefixed file, honours an explicit empty list, sorts rules', () => {
+  expect(loadConfig('\uFEFF{"usage_guard":{"inject":false}}').inject).toBe(false)
+  expect(loadConfig('{"usage_guard":{"rules":[]}}').rules).toEqual([])
+  const c = loadConfig('{"usage_guard":{"enabled":false,"rules":[{"at":95,"action":"pause"},{"at":70,"action":"note","message":"m"}]}}')
+  expect(c.enabled).toBe(false)
+  expect(c.rules.map((r: any) => r.at)).toEqual([70, 95])
+})
+
+test('duePause picks the highest crossed rule', () => {
+  expect(duePause(undefined, [P85, P95], undefined, NOW)).toBeUndefined()
+  expect(duePause(win(84.9), [P85, P95], undefined, NOW)).toBeUndefined()
+  expect(duePause(win(86), [P85, P95], undefined, NOW)).toEqual(P85)
+  expect(duePause(win(96), [P85, P95], undefined, NOW)).toEqual(P95)
+})
+
+test('a resume keeps lower rules quiet until the window resets; higher rules still fire', () => {
+  const r = resume(P85, win(86), NOW)
+  expect(duePause(win(90), [P85, P95], r, NOW)).toBeUndefined()
+  expect(duePause(win(96), [P85, P95], r, NOW)).toEqual(P95)
+  expect(duePause(win(86), [P85, P95], r, Date.parse(R) + 1000)).toEqual(P85)
+  const r95 = resume(P95, win(96), NOW)
+  expect(duePause(win(97), [P85, P95], r95, NOW)).toBeUndefined()
+})
+
+test('dueNotes returns crossed notes only', () => {
+  const N70 = { at: 70, action: 'note', message: 'cheap' }
+  expect(dueNotes(win(69), [N70, P85])).toEqual([])
+  expect(dueNotes(win(71), [N70, P85])).toEqual([N70])
+  expect(dueNotes(undefined, [N70])).toEqual([])
+})
+
+test('usageLine formats the windows it has, and nothing without data', () => {
+  const line = usageLine([win(62), { kind: 'seven_day', percentUsed: 41 }], NOW)
+  expect(line).toMatch(/^5h 62% \(resets \d\d:\d\d, 3h30m left\) · 7d 41%$/)
+  expect(usageLine([], NOW)).toBe('')
+  expect(usageLine(undefined, NOW)).toBe('')
+})
