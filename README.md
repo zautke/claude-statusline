@@ -36,6 +36,31 @@ Per-profile configuration lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.j
 
 Fable usage is read from a machine-global cache. Refresh runs detached and uses `CLAUDE_CODE_OAUTH_TOKEN`, macOS Keychain service `Claude Code-credentials`, then the active profile's `.credentials.json`. Tokens are never cached or logged.
 
+## Usage guard
+
+Needs Claude Code 2.1.345 or later. The plugin's mod watches the subscription's rolling 5-hour usage and acts on it, on macOS and Windows alike (no shell or Python involved):
+
+- **Usage in context.** Each prompt you type carries one line for the model, such as `5h 62% (resets 18:40, 2h05m left) · 7d 41%`. Nothing is added without a subscription or before the session's first response.
+- **Pause.** When 5h usage reaches a `pause` rule, every tool call in every loop (the main agent, subagents, background and workflow agents) is refused with an instruction to stop and write a short progress report. A notice in the transcript and a line pinned under the prompt say so: `⏸ Usage guard: 5h usage 86% reached the 85% pause rule (resets 18:40, 1h12m left)`. If the main agent keeps calling tools, its turn is aborted on its third request.
+- **Resume.** Your next typed prompt lifts the pause and tells the model you resumed; say how you want to proceed. That rule and any lower one stay quiet until the 5h window resets; a higher `pause` rule can still fire. Agent notifications and slash commands do not resume.
+- **Notes.** A `note` rule adds its `message` to the model's context once usage passes it.
+
+Configure it in `statusline.json`. Without the key the guard is on, with one rule: pause at 85%. A key the guard cannot read falls back to that default, never to off.
+
+```json
+"usage_guard": {"enabled": true, "inject": true,
+  "rules": [{"at": 70, "action": "note", "message": "Prefer cheap steps."},
+            {"at": 85, "action": "pause"}]}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` turns the guard off; read at each prompt, so it also lifts a pause in progress |
+| `inject` | `true` | Add the usage line to each prompt |
+| `rules[].at` | | 5h usage percentage, above 0 and up to 100 |
+| `rules[].action` | | `note` or `pause` |
+| `rules[].message` | | Text a `note` rule adds |
+
 ## Reset times
 
 Each 5h and 7d slot shows when its limit resets, then a click hint (clock values below are UTC; you see your local time):

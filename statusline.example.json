@@ -6,5 +6,8 @@
   "resets_format": "clock",
   "fit": {"reserve": 0, "min_bar_cells": 5, "rows": 1,
           "ladder": ["resets", "disk_label", "ctx_int", "no_parens", "disk_int", "ctx_no_total", "no_free", "fable_short", "disk_value", "ctx_no_used", "fable_label", "fable_segment", "seven_label", "five_label", "ctx_label", "seven_segment", "five_segment"]},
-  "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400}
+  "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
+  "usage_guard": {"enabled": true, "inject": true,
+                  "rules": [{"at": 70, "action": "note", "message": "5h usage is high: prefer cheap steps and avoid starting new subagents."},
+                            {"at": 85, "action": "pause"}]}
 }

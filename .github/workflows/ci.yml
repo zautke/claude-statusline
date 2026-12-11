@@ -33,7 +33,7 @@ jobs:
         run: for t in tests/*.sh; do /bin/bash "$t"; done
 
   plugin:
-    name: plugin (claude-code 2.1.322)
+    name: plugin (claude-code 2.1.345)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 22
       - name: Mod tests (claude plugin test)
-        run: pnpm dlx @anthropic-ai/claude-code@2.1.322 plugin test .
+        run: pnpm dlx @anthropic-ai/claude-code@2.1.345 plugin test .
       - name: Plugin validates (only the reserved-name errors are known)
         # claude-statusline is a reserved-looking name, so validate exits 1 by design. The step fails unless the
         # JSON has the expected shape (manifest and every contents entry carry an errors array, directory.failure is
@@ -52,7 +52,7 @@ jobs:
         # are pre-existing and allowed. pnpm progress lines may precede the JSON, so it is cut from the first line
         # that starts with "{"; a crash or non-JSON output leaves jq with no input, which fails -e.
         run: |
-          pnpm dlx @anthropic-ai/claude-code@2.1.322 plugin validate . --json > validate.raw || true
+          pnpm dlx @anthropic-ai/claude-code@2.1.345 plugin validate . --json > validate.raw || true
           sed -n '/^{/,$p' validate.raw > validate.json
           jq -e '
             (.manifest.errors | type == "array")
