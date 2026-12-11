@@ -31,7 +31,9 @@ export function wantsResume(text, words) {
   if (!m || !words.includes(m[0].toLowerCase())) return false
   const rest = t.slice(m[0].length)
   if (rest && !/^[\s.,:;!\u2013\u2014-]/u.test(rest)) return false
-  return !/^[^.!\n]*\?/.test(t)
+  // The first sentence ends at "." or "!" before a space or the end, or at a line break; a period inside a file name
+  // or a number (statusline.json, 3.5%) does not end it, so "continue with statusline.json?" is still a question.
+  return !t.split(/[.!](?=\s|$)|\n/)[0].includes('?')
 }
 
 export const fiveHour = (rateLimits) => (rateLimits || []).find((w) => w.kind === 'five_hour')

@@ -64,7 +64,7 @@ test('wantsResume accepts only a leading resume word, standing alone, in a first
   const W = DEFAULTS.resumeWords
   for (const t of ['resume', 'Resume: finish the PR', '  CONTINUE  ', 'override - go', 'continue.', 'resume. then a question?', 'resume\nwhy?', 'continue\u2014fine'])
     expect(wantsResume(t, W)).toBe(true)
-  for (const t of ['', 'resume?', 'continue what?', 'resumed', 'resumes work', 'resume2', 'please resume', 'git status', 'ok', 'go on', '/resume'])
+  for (const t of ['', 'resume?', 'continue what?', 'continue with statusline.json?', 'resume at 3.5%?', 'resume.now?', 'resumed', 'resumes work', 'resume2', 'please resume', 'git status', 'ok', 'go on', '/resume'])
     expect(wantsResume(t, W)).toBe(false)
 })
 
