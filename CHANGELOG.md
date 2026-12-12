@@ -5,6 +5,12 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [3.6.0] — 2026-12-11
+
+### Changed
+
+- The ctx count is shown in K and M units again (`361.6K`), as it was before 3.5.0, because the progressive-exclusion fit ladder is sized to the character for that form. The 3.5.0 calculation stays: the count is `total_input_tokens + total_output_tokens`, the figure Claude Code shows as "N tokens". Both renderers.
+
 ## [3.5.0] — 2026-12-11
 
 ### Fixed

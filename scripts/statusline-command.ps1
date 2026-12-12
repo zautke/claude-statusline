@@ -322,7 +322,7 @@ function Format-Tokens([long]$n, [int]$d) {
 $ctxPct = $null
 if ($null -ne $usedPct -and $ctxSize -gt 0) {
     $ctxPct = [int][math]::Round($usedPct)
-    $ctxUsed1 = [string]$totalIn; $ctxUsed0 = Format-Tokens $totalIn 0 # whole, as Claude Code shows it; ctx_int shortens
+    $ctxUsed1 = Format-Tokens $totalIn 1; $ctxUsed0 = Format-Tokens $totalIn 0
     $ctxTotal1 = Format-Tokens $ctxSize 1; $ctxTotal0 = Format-Tokens $ctxSize 0
 }
 $diskPct = $null; $tmpPct = $null

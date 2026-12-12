@@ -36,7 +36,7 @@ The installer copies a small launcher to `~/.claude/claude-statusline/` and sets
 
 ## Configure
 
-The `ctx` segment shows the same token count Claude Code shows above the prompt: input, cache reads and writes, and the last response's output, in whole tokens (`ctx 361573/1M (36%)`). The `ctx_int` fit step shortens it (`362K`) only when the line does not fit.
+The `ctx` segment counts what Claude Code counts above the prompt: input, cache reads and writes, and the last response's output. It shows the count in K or M (`ctx 361.6K/1M (36%)`), the units the fit ladder is sized for.
 
 Per-profile configuration lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json`. Start from `statusline.example.json`; omitting the file uses defaults. Segment order controls output order and omitted segments are hidden.
 
