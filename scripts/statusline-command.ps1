@@ -294,7 +294,8 @@ function Get-Cells([string]$s) {
 $j       = $input_data | ConvertFrom-Json
 $model   = if ($j.model.display_name) { $j.model.display_name } else { "Claude" }
 $usedPct = $j.context_window.used_percentage
-$totalIn = $j.context_window.total_input_tokens
+# The ctx count is Claude Code's own "N tokens": input (with cache reads and writes) plus the last response's output.
+$totalIn = [long]$j.context_window.total_input_tokens + [long]$j.context_window.total_output_tokens
 $ctxSize = $j.context_window.context_window_size
 $rl5h    = $j.rate_limits.five_hour.used_percentage
 $rl7d    = $j.rate_limits.seven_day.used_percentage
@@ -321,7 +322,7 @@ function Format-Tokens([long]$n, [int]$d) {
 $ctxPct = $null
 if ($null -ne $usedPct -and $ctxSize -gt 0) {
     $ctxPct = [int][math]::Round($usedPct)
-    $ctxUsed1 = Format-Tokens $totalIn 1; $ctxUsed0 = Format-Tokens $totalIn 0
+    $ctxUsed1 = [string]$totalIn; $ctxUsed0 = Format-Tokens $totalIn 0 # whole, as Claude Code shows it; ctx_int shortens
     $ctxTotal1 = Format-Tokens $ctxSize 1; $ctxTotal0 = Format-Tokens $ctxSize 0
 }
 $diskPct = $null; $tmpPct = $null
