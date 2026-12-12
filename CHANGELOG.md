@@ -5,6 +5,12 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [3.4.0] — 2026-12-11
+
+### Minor changes
+
+- **Usage guard: a small model judges whether you mean to continue.** While paused, each prompt you type is sent to `resume_model` (default `haiku`) through `$.model.complete`, with a fixed instruction and a JSON schema, and comes back as `{intent: continue | other, confidence, reason}`. Only `continue` at or above `resume_confidence` (default 0.9) lifts the pause. A question, a new task that does not acknowledge the pause, hedged or conditional wording and anything unclear are held back with `{ drop }`, and the verdict with its reason is shown in their place. Slash commands are always held. When the model gives no usable verdict (an API error, a 10-second time-out, a rate limit, an unreadable reply), the resume words from 3.3.0 decide, so a failing model never locks you out. Live, with real Haiku: "run the tests" was held (other, 0.92); "should I continue?" was held (other, 0.97); "continue if it's not too expensive" was held (other, 0.88); "ok, I have seen the usage pause. Go ahead: …" resumed.
+
 ## [3.3.0] — 2026-12-11
 
 ### Minor changes

@@ -5,7 +5,8 @@
 // Command names must equal RESETS_COMMAND_NAME / HELP_COMMAND_NAME in config/identity.env (tests/test-package.sh).
 
 import { helpPage, DEFAULT_ROWS } from './help.js'
-import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine, wantsResume } from './usage-guard.js'
+import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine, wantsResume,
+  INTENT_SCHEMA, INTENT_SYSTEM, intentPrompt, readIntent } from './usage-guard.js'
 
 const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
 const FLAGS = new Map([
@@ -55,10 +56,28 @@ const DENY = (p) => `USAGE PAUSE: 5h usage is ${p.win.percentUsed}% (pause rule 
 
 const wordList = (w) => w.map((x) => `"${x}"`).join(w.length > 2 ? ', ' : ' or ').replace(/, ([^,]*)$/, ', or $1')
 
-// The reason shown for a prompt held back during a pause: what holds it, and the one way past.
-const HELD = (p, words, command) => `⏸ Usage guard: work is paused (5h ${p.win.percentUsed}%, pause rule ${p.rule.at}%, ` +
-  `${resetText(p.win.resetsAt, Date.now())}). ${command ? 'This command was not run' : 'This prompt was not sent'}: ` +
-  `only a prompt that starts with ${wordList(words)} continues, e.g. "${words[0]}: finish the PR". A question ("${words[0]}?") does not.`
+// The reason shown for a prompt held back during a pause: what holds it, what the check made of it, and the way past.
+const HELD = (p, v, command) => `⏸ Usage guard: work is paused (5h ${p.win.percentUsed}%, pause rule ${p.rule.at}%, ` +
+  `${resetText(p.win.resetsAt, Date.now())}). ${command ? 'This command was not run.' : 'This prompt was not sent'}` +
+  (command ? '' : v.fallback
+    ? `: the intent check got no answer from ${guard.resumeModel}, so only a prompt that starts with ${wordList(guard.resumeWords)} ` +
+      `continues, e.g. "${guard.resumeWords[0]}: finish the PR".`
+    : `: it does not read as a clear go-ahead (${v.intent}, confidence ${v.confidence.toFixed(2)}${v.reason ? `: ${v.reason}` : ''}).`) +
+  (command || !v.fallback ? ' To continue, say plainly that you want to go on despite the pause, e.g. "I\'ve seen the pause, continue with the PR".' : '')
+
+// Whether a prompt typed during pause `p` means "go on". A small model judges it (INTENT_SYSTEM) and must say
+// "continue" with at least the configured confidence; doubt keeps the pause. With no usable verdict (an API error,
+// a timeout, a rate limit, an unreadable reply) the resume words decide, so a failing model never locks the person out.
+async function judgeResume($, text, p) {
+  let r
+  try {
+    r = await $.model.complete({ model: guard.resumeModel, system: INTENT_SYSTEM, prompt: intentPrompt(text, p, Date.now()),
+      schema: INTENT_SCHEMA, effort: 'low', maxTokens: 300, timeoutMs: 10000 })
+  } catch {}
+  const v = readIntent(r)
+  if (!v) return { resume: wantsResume(text, guard.resumeWords), fallback: true }
+  return { resume: v.intent === 'continue' && v.confidence >= guard.resumeConfidence, ...v }
+}
 
 async function readGuard($) {
   // Windows resolves the profile from USERPROFILE, as Claude Code and the PowerShell renderer do; Git Bash's HOME differs.
@@ -84,12 +103,12 @@ async function checkPause($, rateLimits) {
   mainSteps = 0
   mainDenied = false
   const head = `⏸ Usage guard: 5h usage ${win.percentUsed}% reached the ${rule.at}% pause rule`
-  $.ui.status(`${head}. Start a prompt with "${guard.resumeWords[0]}" to continue.`) // pinned until then (a toast lasts 60 s at most)
+  $.ui.status(`${head}. Say you want to continue to resume.`) // pinned until then (a toast lasts 60 s at most)
   $.ui.toast(`${head}.`)
   await $.session.append({ message: { type: 'system', content: [{ type: 'text', text:
     `${head} (${resetText(win.resetsAt, Date.now())}). Every agent has been told to stop and report. ` +
-    `To continue, start a prompt with ${wordList(guard.resumeWords)} and say how to proceed, e.g. "${guard.resumeWords[0]}: finish the PR". ` +
-    'Any other prompt is held back and not sent.' }] } }).catch(() => {})
+    'To continue, say plainly that you want to go on despite the pause, and how, e.g. "I\'ve seen the pause, continue with the PR". ' +
+    'Any other prompt (a question, a new task, anything unclear) is held back and not sent.' }] } }).catch(() => {})
 }
 
 export function register(on) {
@@ -161,17 +180,22 @@ export function register(on) {
   }).catch(($, e, next) => (paused && !next.called ? { deny: DENY(paused) } : next(e))) // a failed guard still holds a pause
 
   on('prompt.submit', async ($, e, next) => {
-    // While paused, only the person's own typed prompt that states, beyond doubt, the intent to continue resumes
-    // (wantsResume: its first word is a resume word, no question). Every other typed prompt, slash commands included,
-    // is held back with the reason. Anyone else's prompt (a finished agent's notification, a schedule, a plugin) still
-    // enters, so no report is lost, but only learns that work is held: tools stay denied.
+    // While paused, only the person's own typed prompt that clearly means "go on" resumes (judgeResume: a small model's
+    // verdict at the configured confidence, or the resume words when it cannot answer). Every other typed prompt,
+    // slash commands included, is held back with the reason. Anyone else's prompt (a finished agent's notification,
+    // a schedule, a plugin) still enters, so no report is lost, but only learns that work is held: tools stay denied.
     const typed = PERSON.includes(e.origin?.kind)
     if (typed) await readGuard($)
     if (!guard.enabled) {
       if (paused) endPause($) // turned off in the config while paused: never leave tools denied
       return next(e)
     }
-    if (paused && typed && (e.command || !wantsResume(e.text, guard.resumeWords))) return { drop: HELD(paused, guard.resumeWords, !!e.command) }
+    if (paused && typed) {
+      const p = paused
+      if (e.command) return { drop: HELD(p, {}, true) }
+      const v = await judgeResume($, e.text, p)
+      if (!v.resume) return { drop: HELD(p, v, false) }
+    }
     const person = typed && !e.command
     const context = [...(e.context || [])]
     if (!person) {
@@ -189,5 +213,5 @@ export function register(on) {
     for (const n of dueNotes(fiveHour(rateLimits), guard.rules)) if (n.message) context.push(`[usage guard ${n.at}%] ${n.message}`)
     return next({ ...e, context })
   }).catch(($, e, next) => (paused && PERSON.includes(e.origin?.kind) && !next.called
-    ? { drop: HELD(paused, guard.resumeWords, !!e.command) } : next(e))) // a failed guard still holds a pause
+    ? { drop: HELD(paused, { fallback: true }, !!e.command) } : next(e))) // a failed guard still holds a pause
 }
