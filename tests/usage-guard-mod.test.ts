@@ -1,11 +1,11 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const RESET = new Date(Date.now() + 2 * 3600e3).toISOString()
-type World = { pct?: number; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[] }
+type World = { pct?: number; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
 
 // Stubs everything beneath the mod: usage, config file, notices, toasts, the prompt and tool bottoms.
-function world(on: any, init: { pct?: number; config?: string; env?: Record<string, string>; configPath?: string } = {}): World {
-  const w: World = { ...init, appends: [], toasts: [], aborts: [], prompts: [] }
+function world(on: any, init: { pct?: number; config?: string; env?: Record<string, string>; configPath?: string; verdict?: any } = {}): World {
+  const w: World = { ...init, appends: [], toasts: [], aborts: [], prompts: [], judged: [] }
   const rateLimits = () => (w.pct === undefined ? [] : [
     { kind: 'five_hour', percentUsed: w.pct, resetsAt: RESET },
     { kind: 'seven_day', percentUsed: 41 },
@@ -23,6 +23,13 @@ function world(on: any, init: { pct?: number; config?: string; env?: Record<stri
   on('tool.call', () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }))
   on('session.measure', ($: any, e: any) => ({ changed: e.changed }))
   on('turn.start', ($: any, e: any) => ({ turnId: e.turnId }))
+  // The intent check: w.verdict is the model's JSON reply (object), a raw reply (string), or absent for an API error.
+  on('model.complete', ($: any, e: any) => {
+    w.judged.push(e)
+    const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
+    if (w.verdict === undefined) return { value: { isAnswered: false, reason: 'api-error', status: 429, error: 'rate_limit', usage } }
+    return { value: { isAnswered: true, text: typeof w.verdict === 'string' ? w.verdict : JSON.stringify(w.verdict), usage } }
+  })
   mock.env(on, init.env || { HOME: '/home/u' })
   ;(w as any).rateLimits = rateLimits
   return w
@@ -50,8 +57,8 @@ test('crossing 85% pauses every loop and tells the person', async ($, on) => {
   w.pct = 86
   await measure($, w)
   expect(JSON.stringify(w.appends)).toContain('reached the 85% pause rule')
-  expect((w as any).status).toMatch(/Start a prompt with "resume" to continue\.$/)
-  expect(JSON.stringify(w.appends)).toContain('Any other prompt is held back and not sent.')
+  expect((w as any).status).toMatch(/Say you want to continue to resume\.$/)
+  expect(JSON.stringify(w.appends)).toContain('is held back and not sent.')
   const main = await bash($)
   const sub = await bash($, 'a1')
   expect(main.deny).toMatch(/^USAGE PAUSE/)
@@ -170,17 +177,18 @@ test('a slash command does not resume: it is held back with the reason', async (
   await start($)
   await measure($, w)
   const r = await $.prompt.submit({ text: '/statusline-resets status', wait: false, origin: { kind: 'composer' }, command: { name: 'statusline-resets', args: 'status' } })
-  expect(r.drop).toMatch(/^⏸ Usage guard: work is paused \(5h 86%, pause rule 85%, resets .*\)\. This command was not run: only a prompt that starts with "resume", "continue", or "override" continues/)
+  expect(r.drop).toMatch(/^⏸ Usage guard: work is paused \(5h 86%, pause rule 85%, resets .*\)\. This command was not run\. To continue, say plainly/)
+  expect(w.judged.length).toBe(0) // a slash command is never sent to the model
   expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
 })
 
-test('while paused, every typed prompt without a clear intent to continue is held back and never sent', async ($, on) => {
+test('with no answer from the intent check, only the resume words continue; every other prompt is held back', async ($, on) => {
   const w = world(on, { pct: 86 })
   await start($)
   await measure($, w)
   for (const text of ['git status', 'run the tests', 'resume?', 'continue what?', 'please resume', 'resumed', 'ok', '']) {
     const r = await person($, text)
-    expect(r.drop).toMatch(/This prompt was not sent: only a prompt that starts with "resume", "continue", or "override" continues, e\.g\. "resume: finish the PR"\. A question \("resume\?"\) does not\.$/)
+    expect(r.drop).toMatch(/This prompt was not sent: the intent check got no answer from haiku, so only a prompt that starts with "resume", "continue", or "override" continues, e\.g\. "resume: finish the PR"\.$/)
   }
   expect(w.prompts.length).toBe(0) // none reached the model
   expect((w as any).status).toMatch(/^⏸ Usage guard/) // the pause stands
@@ -195,7 +203,7 @@ test('resume_words in the config replace the defaults', async ($, on) => {
   const w = world(on, { pct: 86, config: '{"usage_guard":{"resume_words":["Proceed"]}}' })
   await start($)
   await measure($, w)
-  expect((await person($, 'resume')).drop).toMatch(/only a prompt that starts with "proceed" continues/)
+  expect((await person($, 'resume')).drop).toMatch(/only a prompt that starts with "proceed" continues/) // no verdict: words decide
   await person($, 'proceed, carefully')
   expect(ctx(w)).toContain('The user resumed')
 })
@@ -215,4 +223,63 @@ test('on Windows the config is read from USERPROFILE even when HOME is set', asy
     env: { OS: 'Windows_NT', HOME: '/c/msys/home/u', USERPROFILE: 'C:/Users/u' } })
   await start($)
   expect((await bash($)).deny).toBeUndefined()
+})
+
+const GO = { intent: 'continue', confidence: 0.97, reason: 'explicit go-ahead after the pause' }
+
+test('the intent check resumes on a confident "continue" verdict, and is sent the prompt, the pause and the schema', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: GO })
+  await start($)
+  await measure($, w)
+  await person($, "ok I've seen it, carry on with the PR")
+  expect(w.judged.length).toBe(1)
+  expect(w.judged[0]).toMatchObject({ model: 'haiku', effort: 'low', timeoutMs: 10000 })
+  expect(w.judged[0].prompt).toContain("ok I've seen it, carry on with the PR")
+  expect(w.judged[0].prompt).toContain('reached the 85% pause rule')
+  expect(w.judged[0].system).toContain('When unsure, answer "other"')
+  expect(w.judged[0].schema.required).toEqual(['intent', 'confidence', 'reason'])
+  expect(ctx(w)).toContain('The user resumed')
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('a verdict of "other", or "continue" below the confidence bar, holds the prompt back and says why', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'other', confidence: 0.92, reason: 'a new task, pause not acknowledged' } })
+  await start($)
+  await measure($, w)
+  const a = await person($, 'run the tests')
+  expect(a.drop).toMatch(/This prompt was not sent: it does not read as a clear go-ahead \(other, confidence 0\.92: a new task, pause not acknowledged\)\. To continue, say plainly that you want to go on despite the pause/)
+  w.verdict = { intent: 'continue', confidence: 0.6, reason: 'maybe' }
+  expect((await person($, 'continue if cheap')).drop).toMatch(/\(continue, confidence 0\.60: maybe\)/)
+  w.verdict = { ...GO } // even a resume word is the model's call while it answers
+  w.verdict.intent = 'other'
+  expect((await person($, 'resume?')).drop).toMatch(/clear go-ahead/)
+  expect(w.prompts.length).toBe(0)
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('resume_confidence and resume_model in the config set the bar and the model', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'continue', confidence: 0.7, reason: 'r' },
+    config: '{"usage_guard":{"resume_confidence":0.65,"resume_model":"sonnet"}}' })
+  await start($)
+  await measure($, w)
+  await person($, 'go on')
+  expect(w.judged[0].model).toBe('sonnet')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('an unreadable verdict counts as no answer: the resume words decide', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: 'sure, continue!' })
+  await start($)
+  await measure($, w)
+  expect((await person($, 'go on')).drop).toMatch(/got no answer from haiku/)
+  await person($, 'resume: finish')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('no intent check runs when nothing is paused', async ($, on) => {
+  const w = world(on, { pct: 50, verdict: GO })
+  await start($)
+  await measure($, w)
+  await person($, 'hi')
+  expect(w.judged.length).toBe(0)
 })

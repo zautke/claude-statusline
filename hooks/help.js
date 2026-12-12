@@ -83,7 +83,7 @@ DESCRIPTION
     [usage] 5h 62% (resets 18:40, 2h05m left) · 7d 41%
   At a pause rule every tool call in every agent (main, subagents, background, workflow) is refused with an order to report and stop, and a line pinned under the prompt says so. A main agent that keeps calling tools has its turn aborted on its third request.
 RESUME
-  Only a prompt whose first word is resume, continue or override (any case), with no question in its first sentence, lifts the pause; say how to proceed: "resume: finish the PR". Every other prompt you type while paused, slash commands included, is held back, never sent, and you are told why; any doubt keeps the pause. That rule and lower ones stay quiet until the 5h window resets. An agent's notification still reaches the model, but tools stay refused.
+  A small model (resume_model, default haiku) judges each prompt you type while paused. Only a plain "go on despite the pause" at confidence resume_confidence or more resumes: "I've seen the pause, continue with the PR". A question, a new task that ignores the pause, hedged or conditional wording, and anything unclear are held back, never sent, and you see the verdict; doubt keeps the pause. Slash commands are always held. With no verdict (API error, time-out, rate limit), a prompt starting with resume, continue or override resumes instead. That rule and lower ones stay quiet until the 5h window resets. An agent's notification still reaches the model, but tools stay refused.
 CONFIG
   "usage_guard": {"enabled": true, "inject": true, "rules": [
     {"at": 70, "action": "note", "message": "Prefer cheap steps."},
@@ -91,7 +91,9 @@ CONFIG
   enabled   false turns it off, and lifts a pause in progress
   inject    add the [usage] line to each prompt
   rules     at: 5h usage %, above 0 and up to 100; action: note | pause; message: what a note tells the model
-  resume_words  words that, first in a prompt, end a pause (default resume, continue, override)
+  resume_model       model that judges prompts during a pause (default haiku)
+  resume_confidence  least confidence for "continue" to resume (default 0.9)
+  resume_words       fallback with no verdict (default resume, continue, override)
   Without the key: one rule, pause at 85%. A key that cannot be read falls back to that default, never to off. Read at each prompt.
 REQUIRES
   Claude Code 2.1.345 or later.`,

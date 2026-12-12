@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 // @ts-ignore: plain JS module of this plugin
-import { DEFAULTS, loadConfig, duePause, dueNotes, resume, usageLine, wantsResume } from '../hooks/usage-guard.js'
+import { DEFAULTS, loadConfig, duePause, dueNotes, resume, usageLine, wantsResume, readIntent } from '../hooks/usage-guard.js'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const R = '2026-12-11T15:30:00Z' // window reset, 3h30m after NOW
@@ -72,4 +72,20 @@ test('loadConfig reads resume_words: single words, lower-cased; none valid keeps
   expect(loadConfig('{"usage_guard":{"resume_words":["Go","x y",3,""]}}').resumeWords).toEqual(['go'])
   expect(loadConfig('{"usage_guard":{"resume_words":[]}}').resumeWords).toEqual(DEFAULTS.resumeWords)
   expect(loadConfig('{"usage_guard":{}}').resumeWords).toEqual(['resume', 'continue', 'override'])
+})
+
+test('readIntent trusts only a well-formed verdict; confidence is clamped to 0-1', () => {
+  const ok = (text: string) => readIntent({ isAnswered: true, text })
+  expect(ok('{"intent":"continue","confidence":0.95,"reason":"go"}')).toEqual({ intent: 'continue', confidence: 0.95, reason: 'go' })
+  expect(ok('```json\n{"intent":"other","confidence":1.7,"reason":"q"}\n```')).toEqual({ intent: 'other', confidence: 1, reason: 'q' })
+  for (const t of ['', 'continue', '{"intent":"yes","confidence":1}', '{"intent":"continue"}', '{"intent":"continue","confidence":"high"}', '{"intent":"continue","confidence":0.9'])
+    expect(ok(t)).toBeUndefined()
+  expect(readIntent({ isAnswered: false, reason: 'api-error' })).toBeUndefined()
+  expect(readIntent(undefined)).toBeUndefined()
+})
+
+test('loadConfig reads resume_model and resume_confidence; bad values keep the defaults', () => {
+  expect(loadConfig('{"usage_guard":{"resume_model":" sonnet ","resume_confidence":0.75}}')).toMatchObject({ resumeModel: 'sonnet', resumeConfidence: 0.75 })
+  for (const c of [0, 1.5, -1, '0.9', null]) expect(loadConfig(JSON.stringify({ usage_guard: { resume_confidence: c } })).resumeConfidence).toBe(0.9)
+  expect(loadConfig('{"usage_guard":{"resume_model":""}}').resumeModel).toBe('haiku')
 })
