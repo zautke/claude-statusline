@@ -59,7 +59,7 @@ function Get-Bracket([string]$s, [string]$after) { $i = $s.IndexOf($after); if (
 try {
     Set-Config '{"segments":["five_hour","fable","seven_day"],"labels":{"five_hour":"five","fable":"story","seven_day":"week"},"widths":{"five_hour":3,"fable":5,"seven_day":4}}'
     [IO.File]::WriteAllText($Fable, '{"used_percentage":42,"resets_at":"2026-09-21T00:00:00Z","model":"Fable","fetched_at":' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + '}')
-    $script:payload = '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":25,"total_input_tokens":50400,"total_output_tokens":600,"context_window_size":200000},"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1794435180},"seven_day":{"used_percentage":30,"resets_at":1794794400}}}'
+    $script:payload = '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":25,"total_input_tokens":50400,"total_output_tokens":700,"context_window_size":200000},"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1794435180},"seven_day":{"used_percentage":30,"resets_at":1794794400}}}'
     $plain = Invoke-Renderer
 
     if ($plain -notlike '*five `[*') { Fail 'missing custom five-hour label' }
@@ -89,12 +89,12 @@ try {
     $r1, $r2 = Get-Rows $stk
     if ($r1 -notlike '*ctx `[░░░░░░░░░░░░`]*' -and $r1 -notlike '*ctx `[███░░░░░░░░░`]*') { Fail "stacked top row lost full ctx bar: $r1" }
     if ($r1.IndexOf('●') -ne $r2.IndexOf('●')) { Fail 'separator misaligned between rows' }
-    if ($r2 -notlike '*51000/200K (25%)*') { Fail "stacked bottom row lost ctx values: $r2" }
-    # The ctx count is Claude Code's own: input (with cache reads and writes) plus the last response's output, exact.
-    $exact = Invoke-Renderer -stdin $payload.Replace('"total_output_tokens":600', '"total_output_tokens":1173') -extraEnv @{ COLUMNS = 300 }
-    if ($exact -notlike '*51573/200K*') { Fail "ctx count is not input + output, exact: $exact" }
-    $noOut = Invoke-Renderer -stdin $payload.Replace(',"total_output_tokens":600', '') -extraEnv @{ COLUMNS = 300 }
-    if ($noOut -notlike '*50400/200K*') { Fail "ctx count without total_output_tokens: $noOut" }
+    if ($r2 -notlike '*51.1K/200K (25%)*') { Fail "stacked bottom row lost ctx values: $r2" }
+    # The ctx count is Claude Code's own: input (with cache reads and writes) plus the last response's output, in K.
+    $exact = Invoke-Renderer -stdin $payload.Replace('"total_output_tokens":700', '"total_output_tokens":1173') -extraEnv @{ COLUMNS = 300 }
+    if ($exact -notlike '*51.6K/200K*') { Fail "ctx count is not input + output, exact: $exact" }
+    $noOut = Invoke-Renderer -stdin $payload.Replace(',"total_output_tokens":700', '') -extraEnv @{ COLUMNS = 300 }
+    if ($noOut -notlike '*50.4K/200K*') { Fail "ctx count without total_output_tokens: $noOut" }
     $stkCells = Get-Cells $r1
     $shr = Render ($stkCells - 6 + $margin)
     Assert-Fit 'shrink' $shr ($stkCells - 6)
@@ -240,18 +240,18 @@ try {
     $expect = [ordered]@{
         resets        = $base.Replace(' ↻2h13m ⊟◂', '').Replace(' ↻4d6h ⊟◂', '')
         disk_label   = $base.Replace('disk ', '')
-        ctx_int       = $base.Replace('51000/', '51K/')
+        ctx_int       = $base.Replace('51.1K/', '51K/')
         no_parens     = $base.Replace('(', '').Replace(')', '')
         ctx_no_total  = $base.Replace('/200K', '')
         no_free       = $base.Replace(' free', '')
         fable_short   = $base.Replace('Fable (', 'F (')
         disk_value    = $base.Replace(" $diskTok free", '')
-        ctx_no_used   = $base.Replace('51000/', '')
+        ctx_no_used   = $base.Replace('51.1K/', '')
         fable_label   = $base.Replace('Fable (', '(')
         fable_segment = $base.Replace(' ● Fable (42%)', '')
         seven_label   = $base.Replace('7d (', '(')
         five_label    = $base.Replace('5h (', '(')
-        ctx_label     = $base.Replace('ctx 51000', '51000')
+        ctx_label     = $base.Replace('ctx 51.1K', '51.1K')
         seven_segment = $base.Replace(' ● 7d (30%) ↻4d6h ⊟◂', '')
         five_segment  = $base.Replace(' ● 5h (20%) ↻2h13m ⊟◂', '')
     }
