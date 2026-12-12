@@ -5,6 +5,12 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [3.5.0] — 2026-12-11
+
+### Fixed
+
+- **The ctx count now reads exactly what Claude Code shows above the prompt ("N tokens").** It was `total_input_tokens` rounded to one decimal (`361.1K`), while Claude Code counts input, cache reads and writes **plus the last response's output**, in whole tokens (`361573`). The status line now prints `total_input_tokens + total_output_tokens` whole, in both renderers: `ctx 361573/1M (36%)`. The figure is from the last response, as Claude Code's own counter is. Only the `ctx_int` fit step shortens it, to `362K`, when the line does not fit. Without `total_output_tokens` (older Claude Code), the input alone is shown. Measured: for the request with 361,114 input and 459 output tokens, Claude Code showed 361573 and the status line now shows 361573.
+
 ## [3.4.0] — 2026-12-11
 
 ### Minor changes

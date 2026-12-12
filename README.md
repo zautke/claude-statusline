@@ -36,6 +36,8 @@ The installer copies a small launcher to `~/.claude/claude-statusline/` and sets
 
 ## Configure
 
+The `ctx` segment shows the same token count Claude Code shows above the prompt: input, cache reads and writes, and the last response's output, in whole tokens (`ctx 361573/1M (36%)`). The `ctx_int` fit step shortens it (`362K`) only when the line does not fit.
+
 Per-profile configuration lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json`. Start from `statusline.example.json`; omitting the file uses defaults. Segment order controls output order and omitted segments are hidden.
 
 Fable usage is read from a machine-global cache. Refresh runs detached and uses `CLAUDE_CODE_OAUTH_TOKEN`, macOS Keychain service `Claude Code-credentials`, then the active profile's `.credentials.json`. Tokens are never cached or logged.
