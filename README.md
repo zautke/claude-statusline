@@ -56,11 +56,11 @@ This is the reason the project exists. Every render follows the pipeline below a
 
 ```mermaid
 flowchart LR
-    A[Full bars<br/>one row, then two rows] -->|too wide| B[Shrink all bars<br/>by the same ratio,<br/>down to min_bar_cells]
-    B -->|too wide| C[Ladder with bars kept<br/>two-row layout only]
-    C -->|too wide| D[Drop bars<br/>percentages keep<br/>the heat colour]
-    D -->|too wide| E[Exclusion ladder<br/>one step at a time,<br/>re-measured each step]
-    E -->|nothing left| F[Floor]
+    A["Full bars<br>one row, then two rows"] -- "too wide" --> B["Shrink all bars by the<br>same ratio, down to<br>min_bar_cells"]
+    B -- "too wide" --> C["Ladder with bars kept<br>two-row layout only"]
+    C -- "too wide" --> D["Drop bars<br>percentages keep<br>the heat colour"]
+    D -- "too wide" --> E["Exclusion ladder<br>one step at a time,<br>re-measured each step"]
+    E -- "nothing left" --> F["Floor"]
 ```
 
 The two-row stages apply only when `fit.rows` is `2`: labels and bars go on the top row, values below, aligned in columns. The shrink stage uses a binary search to find the largest common ratio, so every bar keeps its proportions. A bar configured below `min_bar_cells` is exempt from that floor. With the ring style, the whole ladder is walked with the rings kept before they are dropped.
