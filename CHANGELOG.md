@@ -7,9 +7,20 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-20
+
 ### Removed
 
 - The `/drift-control` command, its scripts, Textual menu, tmux popup, rubric, tests and docs, the `drift` help topic, and the legacy `drift` segment name in `statusline.json` (a config that still lists it is now invalid and falls back to the defaults). The last code state is kept on branch `parked/drift-control`.
+
+### Changed
+
+- readme overhaul (`docs/readme-overhaul`)
+  - 160 · [d6b4bb2](https://github.com/zautke/claude-statusline/commit/d6b4bb20e3285a405ac9b99ee8afd0f7aae091c4) docs(readme): rewrite README with hero image and progressive-exclusion showcase
+  - 161 · [869bbca](https://github.com/zautke/claude-statusline/commit/869bbca13aac9f2910177b75967406cdb0b70edd) docs(readme): quote Mermaid labels so GitHub renders the fit pipeline
+  - 162 · [cd381b1](https://github.com/zautke/claude-statusline/commit/cd381b179527154ea6ee526ad10cf4bb6ae1503f) refactor(drift): remove the drift-control tooling from the plugin
+  - 164 · [dad4594](https://github.com/zautke/claude-statusline/commit/dad459476cc1ab387f57557b76766ac54f3b13ba) chore(git): ignore .worktrees/ for in-repo worktrees
+  - 165 · [a8cc70f](https://github.com/zautke/claude-statusline/commit/a8cc70f6cd62088ddb64d4b30bba3fd8edf36309) test(package): accept the build-stamped plugin version X.Y.Z+N on task branches
 
 ## [3.6.0] — 2026-12-11
 
@@ -144,3 +155,6 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ## [1.0.0] — 2026-09-20
 
 - Initial release.
+
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...HEAD
+[3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
