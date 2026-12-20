@@ -126,7 +126,7 @@ export function register(on) {
     try {
       await $.command.register({
         name: 'statusline-help',
-        description: 'Manual for claude-statusline: status line, reset times, usage guard, drift control',
+        description: 'Manual for claude-statusline: status line, reset times, usage guard, Fable usage',
         argumentHint: '[topic] [page]',
         immediate: true,
       })

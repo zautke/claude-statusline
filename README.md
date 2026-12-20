@@ -1,115 +1,328 @@
-# Claude Status Line
+<div align="center">
 
-Claude Code plugin with configurable Bash and PowerShell status-line renderers, a configuration skill, a usage guard, the `/statusline-help` manual, and the `/drift-control` menu. This repository is the plugin's only source and its own marketplace.
+<img src="docs/assets/hero.png" alt="claude-statusline at full width, half screen, split pane and ring style" width="100%">
+
+# claude-statusline
+
+**A status line for Claude Code that fits any pane. As the terminal narrows it drops detail one step at a time, and the line never wraps or gets cut off.**
+
+[![CI](https://github.com/zautke/claude-statusline/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/zautke/claude-statusline/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-3.6.0-f0a030)
+![Claude Code](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.345-0e2a35)
+![Platforms](https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-supported-3a85cc)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+</div>
+
+---
+
+Most status lines are written for one terminal width. Shrink the pane, split it, or open Claude Code on a laptop, and the line wraps, gets truncated mid-word, or loses whatever happened to be at the end. claude-statusline measures the space it has on every render. It then works through a fixed sequence of reductions, about twenty steps, and stops at the first one that fits. The most useful numbers stay on screen longest.
+
+It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a usage guard that pauses agents before you hit your 5-hour limit, reset times you can toggle with one click, a configuration skill and a built-in manual.
+
+## Contents
+
+- [Highlights](#highlights)
+- [Progressive exclusion](#progressive-exclusion)
+- [Segments](#segments)
+- [Install](#install)
+- [Configure](#configure)
+- [Reset times](#reset-times)
+- [Usage guard](#usage-guard)
+- [Fable usage](#fable-usage)
+- [Built-in manual](#built-in-manual)
+- [Uninstall](#uninstall)
+- [Requirements](#requirements)
+- [Development](#development)
+
+## Highlights
+
+- **Progressive exclusion fitting.** The line is re-fitted on every render: bars shrink in proportion to each other, then drop, then labels, units and whole segments go in a fixed order you can configure. Claude Code 2.1.326 and later re-run the status line when the terminal is resized, so the line re-fits within a couple of seconds.
+- **Width read from the terminal itself.** The renderer asks the terminal Claude Code runs in for its current width, because the `COLUMNS` value Claude Code passes can be one render behind after a resize.
+- **Live subscription limits.** The 5-hour and 7-day usage windows come from Claude Code's own `rate_limits` data, each with its reset time as a clock time or a countdown.
+- **Weekly Fable usage.** The model-scoped Fable allowance, which Claude Code does not pass to status lines, is fetched in the background and cached for the whole machine.
+- **Usage guard.** Before 5-hour usage runs out, it pauses tool calls in every agent loop and resumes only when you clearly ask it to. A small model reads your prompt to decide.
+- **One-click toggles.** Ctrl/Cmd+click the 5h or 7d slot, press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
+- **Colour that carries meaning.** Bars run a green-to-red heat gradient cell by cell. When the bars are dropped, the percentages take the colour of the bar's tip, so the warning stays visible.
+- **Two-row layout.** Optionally, labels and bars go on one row and values on the row below, aligned in columns, so the bars stay visible in narrower panes.
+- **Ring style (experimental).** Two-cell radial gauges instead of bars. They are dropped last.
+- **Matching behaviour on every platform.** The Bash renderer runs on macOS's stock Bash 3.2 and on GNU/Linux. The PowerShell 7 renderer behaves the same on Windows. CI runs both.
+- **Survives plugin updates.** A small launcher looks up the installed plugin version on every render, so `claude plugin update` reaches the status line without editing `settings.json`.
+- **No secrets stored.** The OAuth token used for the Fable lookup is read at request time, sent in a header, and never cached or logged.
+
+## Progressive exclusion
+
+This is the reason the project exists. Every render follows the pipeline below and stops at the first stage whose output fits the width it has:
+
+```mermaid
+flowchart LR
+    A["Full bars<br>one row, then two rows"] -- "too wide" --> B["Shrink all bars by the<br>same ratio, down to<br>min_bar_cells"]
+    B -- "too wide" --> C["Ladder with bars kept<br>two-row layout only"]
+    C -- "too wide" --> D["Drop bars<br>percentages keep<br>the heat colour"]
+    D -- "too wide" --> E["Exclusion ladder<br>one step at a time,<br>re-measured each step"]
+    E -- "nothing left" --> F["Floor"]
+```
+
+The two-row stages apply only when `fit.rows` is `2`: labels and bars go on the top row, values below, aligned in columns. The shrink stage uses a binary search to find the largest common ratio, so every bar keeps its proportions. A bar configured below `min_bar_cells` is exempt from that floor. With the ring style, the whole ladder is walked with the rings kept before they are dropped.
+
+### The ladder
+
+After the bars are gone, these steps are applied one at a time, in this order. Each one saves a few cells:
+
+| # | Step | What it removes |
+|---|---|---|
+| 1 | `resets` | Reset times and the click hint on the 5h and 7d slots |
+| 2 | `disk_label` | The `disk` label |
+| 3 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
+| 4 | `no_parens` | Parentheses around percentages |
+| 5 | `disk_int` | Decimals in free disk space (`47.9G` becomes `48G`) |
+| 6 | `ctx_no_total` | The context window size (`/1M`) |
+| 7 | `no_free` | The word `free` |
+| 8 | `fable_short` | Shortens the Fable label to its first letter (`F`) |
+| 9 | `disk_value` | The free disk space value |
+| 10 | `ctx_no_used` | The context token count |
+| 11 | `fable_label` | The Fable label |
+| 12 | `fable_segment` | The whole Fable segment |
+| 13 | `seven_label` | The `7d` label |
+| 14 | `five_label` | The `5h` label |
+| 15 | `ctx_label` | The `ctx` label |
+| 16 | `seven_segment` | The whole 7d segment |
+| 17 | `five_segment` | The whole 5h segment |
+
+The order is configurable through `fit.ladder`. Leave out a step and the renderer never takes it.
+
+### See it happen
+
+This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
+
+```text
+210  Opus 5.5 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (42%) ● disk [█████████░░░] 47.9G free ● 5h [█████░░░░░░░] (39%) ↻00:40 ⊟◂ ● 7d [███████░░░░░] (57%) ↻W23|00:00 ⊟◂ ● Fable [███░░░░░░░░░] (27%)
+175  Opus 5.5 ● …/dev/acme-api ● ctx [███░░░] 413.6K/1M (42%) ● disk [█████░] 47.9G free ● 5h [██░░░░] (39%) ↻00:40 ⊟◂ ● 7d [███░░░] (57%) ↻W23|00:00 ⊟◂ ● Fable [██░░░░] (27%)
+150  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 47.9G free ● 5h (39%) ↻00:40 ⊟◂ ● 7d (57%) ↻W23|00:00 ⊟◂ ● Fable (27%)
+125  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 47.9G free ● 5h (39%) ● 7d (57%) ● Fable (27%)
+ 98  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M (42%) ● 47.9G free ● 5h (39%) ● 7d (57%) ● Fable (27%)
+ 88  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M 42% ● 48G free ● 5h 39% ● 7d 57% ● Fable 27%
+ 78  Opus 5.5 ● …/dev/acme-api ● ctx 414K 42% ● 48G ● 5h 39% ● 7d 57% ● F 27%
+ 68  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57% ● F 27%
+ 58  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57%
+ 48  Opus 5.5 ● …/dev/acme-api ● 42% ● 39% ● 57%
+ 40  Opus 5.5 ● …/dev/acme-api ● 42%
+```
+
+With `"fit": {"rows": 2}`, bars survive in a 100-column pane:
+
+```text
+Opus 5.5 ● …/dev/acme-api ● ctx [██░░░]   ● [████░]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
+                          ● 414K/1M (42%) ● 47.9G free ● (39%)      ● (57%)      ● (27%)
+```
+
+Fitting does not stop at a few fixed breakpoints. The line is measured again after every step, down to the cell, so it fills the space it has.
+
+## Segments
+
+| Segment | Shows | Source |
+|---|---|---|
+| `model` | Model display name | Claude Code stdin |
+| `profile` | Profile name, from `CLAUDE_PROFILE` or a `~/.claude-<name>` config directory | Environment |
+| `cwd` | Working directory, shortened to `…/parent/dir` past 30 characters | Environment |
+| `context` | Context bar, tokens used and window size, percentage. Counts the same tokens Claude Code shows above the prompt: input, cache reads and writes, and the last response's output | Claude Code stdin |
+| `disk` | Root volume bar and free space | `df` |
+| `tmp` | `/tmp` bar and free space, shown only when `/tmp` is a tmpfs | `df` |
+| `five_hour` | 5-hour usage bar, percentage, reset time | `rate_limits.five_hour` |
+| `seven_day` | 7-day usage bar, percentage, reset time | `rate_limits.seven_day` |
+| `fable` | Weekly Fable usage bar and percentage | OAuth usage endpoint, cached |
+
+The order of `segments` is the order on screen. A segment that is not listed is hidden.
 
 ## Install
+
+**1. Add the marketplace and install the plugin.**
 
 ```bash
 claude plugin marketplace add zautke/claude-statusline
 claude plugin install claude-statusline@claude-statusline
 ```
 
-Then point the status line at the stable launcher. Run the installer of the installed version (the plugin cache keeps old versions side by side, so look its path up in `installed_plugins.json` rather than globbing the cache), or ask the `configure-statusline` skill to install it:
+**2. Point the status line at the launcher.** You can ask Claude: *"install my status line"*. The bundled `configure-statusline` skill runs the installer. Or run the installer of the installed version yourself. The plugin cache keeps old versions side by side, so take the path from `installed_plugins.json` instead of using a glob.
+
+macOS / Linux:
 
 ```bash
-# macOS / Linux
 bash "$(jq -r '.plugins["claude-statusline@claude-statusline"] | (map(select(.scope == "user")) + .)[0].installPath' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")/scripts/install.sh"
 ```
 
+Windows (PowerShell 7, `pwsh`; Windows PowerShell 5.1 cannot parse `??` or `Sort-Object -Stable`):
+
 ```powershell
-# Windows, PowerShell 7 (pwsh); Windows PowerShell 5.1 cannot parse ?? or Sort-Object -Stable
 $p = (Get-Content -Raw "$($env:CLAUDE_CONFIG_DIR ?? "$HOME\.claude")\plugins\installed_plugins.json" | ConvertFrom-Json).plugins.'claude-statusline@claude-statusline' | Sort-Object -Stable { $_.scope -ne 'user' } | Select-Object -First 1
 pwsh -NoProfile -File (Join-Path $p.installPath 'scripts\install.ps1')
 ```
 
-Add installer flags after the command, for example `--uninstall`.
+The installer:
 
-The installer copies a small launcher to `~/.claude/claude-statusline/` and sets `statusLine.command` to it. On each render the launcher reads `installed_plugins.json` and runs the installed version's renderer, so `claude plugin update` reaches the status line without another settings edit. If the plugin is not installed, the status line shows `claude-statusline: not installed`.
+- copies a small launcher to `~/.claude/claude-statusline/` and sets `statusLine.command` to it;
+- binds `ctrl+x r` in `keybindings.json` to toggle reset times;
+- registers the `claude-statusline://` click handler for your OS (see [Reset times](#reset-times));
+- enables the plugin for the active profile.
 
-### Upgrading from 2.0.0
+It works on the active profile only (`$CLAUDE_CONFIG_DIR`, default `~/.claude`). It will not overwrite a `statusLine` from another tool unless you pass `--force` (`-Force` on Windows). If the plugin is later removed, the status line shows `claude-statusline: not installed`; it does not fail silently.
 
-`claude plugin update` brings the new renderer and the `/statusline-resets` command, but not the `ctrl+x r` key binding or the click handler. Re-run the installer (the command above) once after updating to get them. If your `statusline.json` sets `fit.ladder`, add `"resets"` at the front of it, or set `"resets": false`; otherwise a narrow line drops other segments before the new reset text.
-
-## Help
-
-`/statusline-help` prints a man-page-style manual for the plugin, without starting a model turn: an index, then one topic per feature (`install`, `config`, `resets`, `guard`, `fable`, `drift`). Each page fits the terminal: it is wrapped to the terminal's width and cut to its height, and longer topics continue on numbered pages (`/statusline-help guard 2`). Needs Claude Code 2.1.345 or later.
+> **Upgrading from 2.0.0?** `claude plugin update` brings the new renderer, but not the key binding or the click handler. Re-run the installer once.
 
 ## Configure
 
-The `ctx` segment counts what Claude Code counts above the prompt: input, cache reads and writes, and the last response's output. It shows the count in K or M (`ctx 361.6K/1M (36%)`), the units the fit ladder is sized for.
-
-Per-profile configuration lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json`. Start from `statusline.example.json`; omitting the file uses defaults. Segment order controls output order and omitted segments are hidden.
-
-Fable usage is read from a machine-global cache. Refresh runs detached and uses `CLAUDE_CODE_OAUTH_TOKEN`, macOS Keychain service `Claude Code-credentials`, then the active profile's `.credentials.json`. Tokens are never cached or logged.
-
-## Usage guard
-
-Needs Claude Code 2.1.345 or later. The plugin's mod watches the subscription's rolling 5-hour usage and acts on it, on macOS and Windows alike (no shell or Python involved):
-
-- **Usage in context.** Each prompt you type carries one line for the model, such as `5h 62% (resets 18:40, 2h05m left) · 7d 41%`. Nothing is added without a subscription or before the session's first response.
-- **Pause.** When 5h usage reaches a `pause` rule, every tool call in every loop (the main agent, subagents, background and workflow agents) is refused with an instruction to stop and write a short progress report. A notice in the transcript and a line pinned under the prompt say so: `⏸ Usage guard: 5h usage 86% reached the 85% pause rule. Say you want to continue to resume.` If the main agent keeps calling tools, its turn is aborted on its third request.
-- **Resume.** A small model reads each prompt you type while paused and judges, in natural language, whether it plainly means "go on despite the pause". It returns an intent and a confidence; only `continue` at or above `resume_confidence` (default 0.9) lifts the pause. "I've seen the pause, go ahead with the PR" or "resume" resumes; a question ("should I continue?"), a new task that does not acknowledge the pause ("run the tests"), hedged or conditional wording ("continue if it's cheap") and anything unclear do not. Every other prompt you type while paused, slash commands included, is held back and never sent, and you see the verdict and how to continue: `This prompt was not sent: it does not read as a clear go-ahead (other, confidence 0.92: New task that does not acknowledge the pause or say to resume.)`. Doubt keeps the pause. If the model cannot answer (an API error, a time-out after 10 seconds, a rate limit, an unreadable reply), the resume words decide instead: a prompt whose first word is `resume`, `continue` or `override`, with no question in its first sentence, so you are never locked out. On resume the model is told you resumed and follows your instruction. That rule and any lower one stay quiet until the 5h window resets; a higher `pause` rule can still fire. An agent's notification still reaches the model during a pause, so its report is not lost, but tools stay refused. Each judged prompt costs one small completion, billed to the session like any other request.
-- **Notes.** A `note` rule adds its `message` to the model's context once usage passes it.
-
-Configure it in `statusline.json`. Without the key the guard is on, with one rule: pause at 85%. A key the guard cannot read falls back to that default, never to off.
+The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json`. Without it, the defaults apply. Start from [`statusline.example.json`](statusline.example.json), or tell Claude what you want, for example *"make my status bars shorter"*, *"fit my split pane"* or *"show a countdown to my 5h reset"*. The `configure-statusline` skill edits the file for you, validates it, and leaves the keys you did not mention alone.
 
 ```json
-"usage_guard": {"enabled": true, "inject": true,
-  "rules": [{"at": 70, "action": "note", "message": "Prefer cheap steps."},
-            {"at": 85, "action": "pause"}]}
+{
+  "segments": ["model", "profile", "cwd", "context", "disk", "tmp", "five_hour", "seven_day", "fable"],
+  "labels":   {"five_hour": "5h", "seven_day": "7d", "fable": "Fable"},
+  "widths":   {"context": 12, "disk": 12, "tmp": 15, "five_hour": 12, "seven_day": 12, "fable": 12},
+  "resets": true,
+  "resets_format": "clock",
+  "fit": {"reserve": 0, "min_bar_cells": 5, "rows": 1},
+  "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
+  "usage_guard": {"enabled": true, "inject": true,
+                  "rules": [{"at": 70, "action": "note", "message": "5h usage is high: prefer cheap steps."},
+                            {"at": 85, "action": "pause"}]}
+}
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | `false` turns the guard off; read at each prompt, so it also lifts a pause in progress |
-| `inject` | `true` | Add the usage line to each prompt |
-| `rules[].at` | | 5h usage percentage, above 0 and up to 100 |
-| `rules[].action` | | `note` or `pause` |
-| `rules[].message` | | Text a `note` rule adds |
-| `resume_model` | `"haiku"` | Model that judges a prompt typed during a pause (an alias or a full id) |
-| `resume_confidence` | `0.9` | Least confidence, above 0 and up to 1, for a `continue` verdict to resume |
-| `resume_words` | `["resume", "continue", "override"]` | Used only when the model gives no verdict: words that, first in a prompt, end a pause; single words of letters, any case |
+| `segments` | all nine | Which segments to show, in order. Each name at most once |
+| `labels` | `ctx`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment |
+| `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
+| `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
+| `resets` | `true` | Show reset times on the 5h and 7d slots |
+| `resets_format` | `"clock"` | `"clock"` (`↻22:40`, `↻F20\|14:00`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
+| `fit.rows` | `1` | `2` allows the two-row layout |
+| `fit.reserve` | `0` | Cells to leave free at the right edge, 0–200 |
+| `fit.min_bar_cells` | `5` | Bars are not shrunk below this many cells; below it they are dropped |
+| `fit.ladder` | as in the table above | The ladder steps, in order. An unknown step name makes the file invalid |
+| `fable.model` | `"Fable"` | Prefix of the model name in the weekly-scoped limit to show |
+| `fable.refresh_seconds` | `600` | How often to refresh in the background (at least 60) |
+| `fable.max_stale_seconds` | `86400` | After this many seconds without a successful refresh, show `n/a` (at least 60) |
+| `usage_guard` | pause at 85% | See [Usage guard](#usage-guard) |
+
+The file is validated on every render. If it is invalid, the renderer uses the defaults rather than drawing a broken line.
 
 ## Reset times
 
-Each 5h and 7d slot shows when its limit resets, then a click hint (clock values below are UTC; you see your local time):
+Each 5h and 7d slot shows when its window resets, followed by a two-cell click hint. The clock values below are in UTC; on your machine they are in local time.
 
 ```text
-5h [██░░░░░░░░░░] (20%) ↻22:13 ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻M16|02:00 ⊟◂ clock (default)
-5h [██░░░░░░░░░░] (20%) ↻2h13m ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻4d6h ⊟◂      countdown
+5h [██░░░░░░░░░░] (20%) ↻22:13 ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻M16|02:00 ⊟◂     clock (default)
+5h [██░░░░░░░░░░] (20%) ↻2h13m ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻4d6h ⊟◂          countdown
 ```
 
-- `clock`: 5h as 24h local `↻HH:MM`; 7d as day code, day of month and 24h `HH:MM`, `↻F20|14:00`. Day codes: `M T W R F Sa Su` (Mon to Sun, `R` is Thursday). Reset times are rounded up to the next minute.
-- `countdown`: `↻2h13m`, `↻42m`, `↻4d6h`. When the status line is claude-statusline's own, selecting it sets `statusLine.refreshInterval` to 60 if none is set, and leaving it removes a `refreshInterval` of exactly 60 (any other value is kept). With any other status line, set `refreshInterval` to 60 or less yourself.
-- `⊟◂` means reset times are shown, `⊞◂` that they are hidden. The `resets` fit-ladder step drops the reset text first when the line does not fit. It is first only in the default ladder: a custom `fit.ladder` is used as written, so add `"resets"` at its front (or set `"resets": false`).
-- Config keys in `statusline.json`: `resets` (bool, default `true`) and `resets_format` (`clock` or `countdown`).
+- **clock**: 5h as 24-hour local `↻HH:MM`. 7d as day code, day of month and time, for example `↻F20|14:00`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
+- **countdown**: `↻2h13m`, `↻42m`, `↻4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
+- `⊟◂` means the times are shown; `⊞◂` means they are hidden.
 
-Three ways to toggle, all writing only those two keys:
+There are three ways to toggle. All of them change only `resets` and `resets_format`:
 
 | How | Does | Needs |
-| --- | --- | --- |
-| `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Instant, no model turn | Claude Code 2.1.345 or later |
-| `ctrl+x r` | Same as `/statusline-resets toggle`; bound by the installer in `keybindings.json` | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click on the 5h or 7d slot | Toggles on/off | A terminal with hyperlink support and a registered handler (below); no link under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>` |
+|---|---|---|
+| `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
+| `ctrl+x r` | Same as `/statusline-resets toggle` | Claude Code 2.1.345 or later |
+| Ctrl/Cmd+click the 5h or 7d slot | Turns the times on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
 
-On older Claude Code, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` or `--format clock|countdown`.
+The click handler the installer registers depends on the OS:
 
-Click handler by OS (registered by the installer; the `claude-statusline://` URL is validated by full match and passed as a quoted argument, never interpolated into a shell command):
+- **macOS**: an applet, `~/Applications/claude-statusline-toggle.app`.
+- **Windows**: an `HKCU\Software\Classes\claude-statusline` registry entry, and `claude-statusline` added to Windows Terminal's `safeUriSchemes`. Pass `-W` / `--no-wt-scheme` to skip the Windows Terminal edit; the installer then prints the line to add yourself.
+- **Linux**: an `x-scheme-handler/claude-statusline` desktop entry, registered through `xdg-mime`.
+- **tmux, WSL, `NO_COLOR`**: no link is drawn. Use the command or the key.
 
-- **Windows**: a `HKCU\Software\Classes\claude-statusline` registry entry, and `claude-statusline` added to Windows Terminal `safeUriSchemes` (the installer prints the settings file it edited; `-W` / `--no-wt-scheme` skips it and prints the line to add yourself).
-- **macOS**: a small applet, `~/Applications/claude-statusline-toggle.app`.
-- **Linux**: `~/.local/share/applications/claude-statusline-toggle.desktop`, set as the `x-scheme-handler/claude-statusline` default through `xdg-mime` (skipped when `xdg-mime` is missing).
-- **WSL and tmux**: no click; use the command or the key.
+Before a `claude-statusline://` URL reaches the handler, the whole URL is checked against the expected pattern. It is then passed as a quoted argument and never inserted into a shell command.
 
-Remove all of it by running `bash scripts/install.sh --uninstall` (`pwsh -NoProfile -File scripts/install.ps1 --uninstall` on Windows) from the plugin directory, or by adding `--uninstall` to the install command under Install. It removes only what the installer added: the key binding, the click handler, our Windows Terminal `safeUriSchemes` entry (Windows only; kept if you pass `-W` to `--uninstall`, and kept while another profile's handler remains), the launcher directory, an owned `statusLine`, and the plugin entry. When another profile (`~/.claude` or `~/.claude-<name>`) still has the click handler installed, the handler moves to that profile instead of being removed.
+On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` or `--format clock|countdown`.
 
-## Checks
+## Usage guard
+
+Hitting the 5-hour limit halfway through a task leaves the work half done. The usage guard pauses agents before that happens. It is built into the plugin's mod and works the same on macOS and Windows, without any shell or Python. It needs Claude Code 2.1.345 or later.
+
+- **The model sees its usage.** Each prompt you type carries one line of context, for example `5h 62% (resets 18:40, 2h05m left) · 7d 41%`. This starts after the session's first response, and only on a subscription.
+- **Notes.** A `note` rule adds its message to the model's context once usage passes its threshold.
+- **Pause.** At a `pause` rule, every tool call in every loop is refused: the main agent, subagents, and background and workflow agents. Each agent is told to stop and write a short progress report. A notice is shown in the transcript and pinned under the prompt:
+  `⏸ Usage guard: 5h usage 86% reached the 85% pause rule. Say you want to continue to resume.`
+  If the main agent keeps calling tools, its turn is aborted at the third attempt.
+- **Resume only on a clear go-ahead.** While paused, a small model (`haiku` by default) reads each prompt you type and decides whether it plainly means "continue despite the pause". Only a `continue` verdict at or above `resume_confidence` lifts the pause.
+  - Resumes: *"I've seen the pause, go ahead with the PR"*, *"resume"*.
+  - Held back: a question (*"should I continue?"*), a new task that ignores the pause (*"run the tests"*), and hedged or conditional wording (*"continue if it's cheap"*).
+
+  A prompt that is held back is never sent to the model. Instead you see the verdict, for example: `This prompt was not sent: it does not read as a clear go-ahead (other, confidence 0.92: …)`.
+- **You are never locked out.** If the model cannot answer (an API error, a 10-second time-out, a rate limit, or an unreadable reply), the fallback is a prompt whose first word is `resume`, `continue` or `override`. Notifications from agents still get through during a pause, so their reports are not lost.
+
+The pause rule that fired, and any rule below it, stays quiet until the 5-hour window resets. A higher `pause` rule can still fire. Each prompt judged during a pause costs one small completion.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` turns the guard off, and also lifts a pause in progress |
+| `inject` | `true` | Add the usage line to each prompt |
+| `rules[].at` | | 5h usage percentage, above 0 and up to 100 |
+| `rules[].action` | | `note` or `pause` |
+| `rules[].message` | | Text for a `note` rule |
+| `resume_model` | `"haiku"` | The model that judges prompts during a pause: an alias or a full model ID |
+| `resume_confidence` | `0.9` | Minimum confidence, above 0 and up to 1, for a `continue` verdict to resume |
+| `resume_words` | `["resume", "continue", "override"]` | Fallback words, used only when the model gives no verdict |
+
+Without a `usage_guard` key, the guard is on with one rule: pause at 85%. If the key cannot be read, the guard uses that default; it never turns itself off.
+
+## Fable usage
+
+Claude Code's status-line input includes the plan-wide 5-hour and 7-day windows, but not the model-scoped weekly Fable allowance. claude-statusline gets that figure from the same OAuth usage endpoint other usage tools use (see [`docs/fable-usage-evidence.md`](docs/fable-usage-evidence.md)):
+
+- The request runs **in the background**, so it never delays a render. It sits behind a lock and backs off on failure, including honouring `Retry-After`.
+- The result is **cached for the whole machine**, so several sessions and profiles share one request every `refresh_seconds`.
+- The token is looked up in order: `CLAUDE_CODE_OAUTH_TOKEN`, then the macOS Keychain item `Claude Code-credentials`, then the active profile's `.credentials.json`. It is used only for the request, and is **never cached or logged**.
+- After `max_stale_seconds` without fresh data, the segment shows `n/a` rather than an old figure.
+
+## Built-in manual
+
+```text
+/statusline-help [topic] [page]
+```
+
+The manual opens instantly without a model turn, and is shown only to you, never to the model. Topics: `install`, `config`, `resets`, `guard`, `fable`. Each page is wrapped to the terminal's width and cut to its height, and longer topics continue on numbered pages (`/statusline-help guard 2`).
+
+## Uninstall
 
 ```bash
-bash tests/test-package.sh
-bash tests/test-launch.sh
-bash tests/test-statusline.sh
-bash tests/test-drift-control.sh
+bash scripts/install.sh --uninstall                       # macOS / Linux, from the plugin directory
+pwsh -NoProfile -File scripts/install.ps1 --uninstall     # Windows
+```
+
+Uninstall removes only what the installer added: the key binding, the click handler, the Windows Terminal scheme entry, the launcher, a `statusLine` the plugin owns, and the plugin entry. If another profile still uses the click handler, the handler is moved to that profile instead of being deleted.
+
+## Requirements
+
+| | |
+|---|---|
+| Claude Code | 2.1.345 or later for the usage guard, `/statusline-help` and `/statusline-resets`. The status line alone works on earlier versions; re-fitting on resize needs 2.1.326 or later |
+| macOS / Linux | `bash` (3.2 or later, so the stock macOS Bash works) and `jq`. The Fable segment also needs `curl` |
+| Windows | PowerShell 7 (`pwsh`) |
+| Fonts | Any monospace font with block elements. The experimental ring style needs the ring font in `lab/radial/` |
+
+## Development
+
+This repository is the plugin's only source, and it is also its own marketplace.
+
+```text
+.claude-plugin/   plugin.json and marketplace.json
+scripts/          renderers (statusline-command.sh / .ps1), launcher, installer, resets toggle
+hooks/            mod: usage guard, /statusline-help, /statusline-resets
+skills/           configure-statusline
+config/           shared identity and constants for both renderers
+tests/            shell, PowerShell and mod test suites
+lab/radial/       ring-style experiments, fonts and evidence images
+```
+
+Run the checks:
+
+```bash
+bash tests/test-package.sh && bash tests/test-launch.sh && bash tests/test-statusline.sh
 claude plugin validate . --strict
 ```
 
@@ -117,5 +330,10 @@ claude plugin validate . --strict
 pwsh -NoProfile -File tests/test-package.ps1
 pwsh -NoProfile -File tests/test-launch.ps1
 pwsh -NoProfile -File tests/test-statusline.ps1
-pwsh -NoProfile -File tests/test-drift-control.ps1
 ```
+
+CI runs the Bash suites on Ubuntu (GNU coreutils) and on macOS (BSD tools and `/bin/bash` 3.2). It runs the PowerShell suites on Windows, and checks the plugin with `claude plugin validate` and `claude plugin test`. The release history is in [`CHANGELOG.md`](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © Luke Zautke
