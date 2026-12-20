@@ -59,8 +59,7 @@ if (Test-Path -LiteralPath $configPath) {
             if ($null -ne $cfg.fit.reserve -and ($cfg.fit.reserve -lt 0 -or $cfg.fit.reserve -gt 200)) { throw 'invalid fit.reserve' }
             if ($null -ne $cfg.fit.min_bar_cells -and ($cfg.fit.min_bar_cells -lt 1 -or $cfg.fit.min_bar_cells -gt 128)) { throw 'invalid fit.min_bar_cells' }
         }
-        # "drift" is accepted for configs written before the segment was retired; the renderer skips it.
-        $knownSegments = @('model', 'profile', 'cwd', 'context', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable', 'drift')
+        $knownSegments = @('model', 'profile', 'cwd', 'context', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
         if ($null -ne $cfg.segments) {
             $seg = $cfg.segments
             if ($seg -isnot [array] -or @($seg | Where-Object { $_ -isnot [string] -or $_ -cnotin $knownSegments }).Count -gt 0 -or
@@ -213,7 +212,7 @@ if ($null -ne $linkQuery -and -not ($env:TMUX -or $env:WSL_DISTRO_NAME -or $noCo
 
 function Get-CellColor([int]$pos) {
     if ($noColor) { return '' }
-    # Integer division as in the Bash renderer: [int] would round half-to-even and drift one step off the twin.
+    # Integer division as in the Bash renderer: [int] would round half-to-even and land one step off the twin.
     if ($pos -le 50) {
         $r = 40  + [math]::Floor(180 * $pos / 50)
         $g = 170 - [math]::Floor(10  * $pos / 50)

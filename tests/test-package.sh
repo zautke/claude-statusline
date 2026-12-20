@@ -70,9 +70,9 @@ done <<<"$reg_names"
 reg_scripts=$(grep -oE 'scripts/[A-Za-z0-9_.-]+' "$plugin/hooks/register.js" | sort -u | tr '\n' ' ')
 [[ $reg_scripts == 'scripts/resets-toggle.ps1 scripts/resets-toggle.sh ' ]] || fail "register.js builds unexpected script paths: $reg_scripts"
 for s in $reg_scripts; do [[ -f $plugin/$s ]] || fail "register.js script missing: $s"; done
-# Negative: a command name that drifted from identity.env is caught (PASS = differs).
-drift=$(printf "x({name: 'statusline-resetz'})" | command_name_literals)
-[[ -n $drift && $drift != "$RESETS_COMMAND_NAME" ]] || fail 'negative: drifted command name not detected'
+# Negative: a command name that differs from identity.env is caught (PASS = differs).
+mismatch=$(printf "x({name: 'statusline-resetz'})" | command_name_literals)
+[[ -n $mismatch && $mismatch != "$RESETS_COMMAND_NAME" ]] || fail 'negative: mismatched command name not detected'
 # Install Usage lists every flag, in both twins.
 for s in install.sh install.ps1; do
   for flag in '-c, --config-dir' '-f, --force' '-U, --uninstall' '-W, --no-wt-scheme' '-h, --help'; do

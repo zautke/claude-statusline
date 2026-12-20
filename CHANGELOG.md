@@ -5,6 +5,12 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [Unreleased]
+
+### Removed
+
+- The `/drift-control` command, its scripts, Textual menu, tmux popup, rubric, tests and docs, the `drift` help topic, and the legacy `drift` segment name in `statusline.json` (a config that still lists it is now invalid and falls back to the defaults). The last code state is kept on branch `parked/drift-control`.
+
 ## [3.6.0] — 2026-12-11
 
 ### Changed

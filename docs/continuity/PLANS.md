@@ -43,9 +43,8 @@ A Claude Code status line (bash + PowerShell) that fits any terminal width while
 
 - Branch name on row 2 (natural next step, not requested).
 - Ambiguous-width symbols (U+2600–27BF), zero-width joiners, emoji modifiers in width counting.
-- Removing the drift tooling; only the statusline segment was retired. Drift now lives here.
+- The drift-control tooling was removed from the plugin on 2026-12-19; the last code state is kept on branch `parked/drift-control`.
 - Codex, Copilot and Agent Plugins manifests (user decision 2026-10-20: Claude Code only).
-- Wiring the drift hook in 2.0.0 (deferred by the user 2026-10-21; open in TASKS).
 
 ## Radial indicators (opened 2026-11-13, revised 2026-11-14)
 
