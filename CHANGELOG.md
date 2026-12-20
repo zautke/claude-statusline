@@ -7,6 +7,8 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-20
+
 ### Added
 
 - **Plain-click toggle in a band above the prompt.** The mod draws a row with a `5h N%` and a `7d N%` button. A plain click on either (fullscreen rendering), or Enter on a focused button, toggles the reset times as `/statusline-resets` does, and the status line redraws at once. The row appears once the first usage figures arrive and redraws when they change. A status-line link opens only on Ctrl/Cmd+click, so the plain click lives in the band.
@@ -171,5 +173,6 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...HEAD
+[3.6.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...claude-statusline@3.6.2
 [3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
