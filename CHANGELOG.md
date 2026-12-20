@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Fixed
+
+- The PowerShell renderer (and so the launcher that runs it in-process) kills itself after a hard wall-clock limit (`CLAUDE_STATUSLINE_TIMEOUT_SEC`, default 20 s, 0 disables); hung renders no longer live for days (INC-2026-12-013) (`fix/inc-2026-12-013-statusline-timeout`)
+
 ## [3.6.2] - 2026-12-20
 
 ### Added
