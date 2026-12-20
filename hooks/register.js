@@ -1,4 +1,5 @@
-// claude-statusline mod: the immediate /statusline-resets command. It answers itself (no model turn) by
+// claude-statusline mod: the usage band above the prompt (plain-click 5h/7d buttons that toggle the reset times); the
+// immediate /statusline-resets command. It answers itself (no model turn) by
 // running the resets-toggle twin script for this platform; the immediate /statusline-help manual (help.js), paged
 // to the terminal's height; and the usage guard (5h usage in context, pause rules).
 // Needs Claude Code 2.1.345 or later (plugin.json engines): the guard hooks events older builds do not know.
@@ -18,6 +19,8 @@ const FLAGS = new Map([
   ['countdown', ['--format', 'countdown']],
   ['status', ['--get']],
 ])
+
+const BAND_SLOTS = [['five_hour', '5h'], ['seven_day', '7d']]
 
 async function runToggle($, flags) {
   const argv = (await $.env.get('OS')) === 'Windows_NT'
@@ -149,8 +152,27 @@ export function register(on) {
   on('command.run', { command: 'statusline-help' }, async ($, e) =>
     ({ text: helpPage(e.args, e.presentation?.columns, await terminalRows($)), isTextDisplayOnly: true }))
 
+  // The band above the prompt: one button per usage window, labelled as its status line slot ("5h 17%"), that toggles
+  // the reset times as /statusline-resets does. A status-line link opens only on Ctrl/Cmd+click; a band Button takes
+  // a plain click in the fullscreen terminal (Enter once focused, elsewhere).
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const { rateLimits } = await $.session.usage()
+    const shown = BAND_SLOTS.map(([kind, label]) => [label, (rateLimits || []).find((w) => w.kind === kind)]).filter(([, w]) => w)
+    if (!shown.length) return next(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const press = () => runToggle($, ['--set', 'toggle'])
+      .then((r) => $.ui.toast(r.exitCode === 0 ? r.stdout.trim() : r.stderr.trim() || `claude-statusline: toggle failed (exit ${r.exitCode})`))
+      .catch((err) => $.ui.toast('claude-statusline: toggle failed: ' + (err && err.message ? err.message : String(err))))
+    return h(Box, null, ...shown.flatMap(([label, w], i) => [
+      ...(i ? [h(Text, null, ' ')] : []),
+      h(Button, { key: 'bsl-' + label, onPress: press }, `${label} ${Math.round(w.percentUsed)}%`),
+    ]))
+  })
+
   on('session.measure', async ($, e, next) => {
     const r = await next(e)
+    try { await $.ui.invalidate('ui.render') } catch {}
     await checkPause($, e.rateLimits)
     return r
   })

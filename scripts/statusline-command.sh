@@ -127,7 +127,7 @@ input=$(cat)
 [[ -e $cache_dir/trace ]] && printf '%s render COLUMNS=%s live=%s\n' "$(date +%s.%N)" "${COLUMNS:-}" "${live_cols:-}" >>"$cache_dir/trace"
 if [[ -n ${NO_COLOR:-} ]]; then reset= model_color= label_color= sep_color= value_color= empty_color=
 else reset=$'\033[0m'; model_color=$'\033[1;38;5;75m'; label_color=$'\033[38;5;240m'; sep_color=$'\033[38;5;237m'; value_color=$'\033[38;5;243m'; empty_color=$'\033[38;5;59m'; fi
-# Ctrl+click links (OSC 8) over the whole 5h and 7d slots, built once. None under tmux, WSL or NO_COLOR, without the
+# Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 link5= link7= link_close=; _d=${config_dir%/} _q=-
 if [[ $_d == "$HOME/.claude" ]]; then _q=; elif [[ ${_d%/*} == "$HOME" && ${_d##*/} =~ $CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN ]]; then _q="&profile=${BASH_REMATCH[1]}"; fi
@@ -244,21 +244,23 @@ _x=$(df -k /tmp 2>/dev/null|tail -1); if [[ $(awk '{print $1}'<<<"$_x") == tmpfs
 five_pct=; [[ $five != null && -n $five ]]&&five_pct=$(printf '%.0f' "$five")
 seven_pct=; [[ $seven != null && -n $seven ]]&&seven_pct=$(printf '%.0f' "$seven")
 fable_pct=; [[ $fable != null && -n $fable ]]&&fable_pct=$(printf '%.0f' "$fable")
-# Reset text per slot, once: resets_at rounded up to the minute, then clock (local HH:MM / day code + day of month + |HH:MM) or countdown.
+# Reset text per slot, once: resets_at rounded up to the minute, then clock (local 12-hour h:MMa|p / day code + day of month
+# + |h:MMa|p) or countdown.
 five_reset= seven_reset=
 if [[ $resets_mode != off ]]; then
   now=${CLAUDE_STATUSLINE_NOW:-}; [[ $now =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || now=$(date +%s)
   { IFS= read -r five_reset; IFS= read -r seven_reset; } < <(jq -r --arg mode "$resets_mode" --argjson now "$now" --arg g "$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW" --arg days "${WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[*]}" --argjson max "$RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC" '
+    def t12: (strflocaltime("%H")|tonumber) as $h | "\((($h+11)%12)+1):\(strflocaltime("%M"))\(if $h < 12 then "a" else "p" end)";
     def txt($slot): if type != "number" or . < 0 or . > $max then "" else ((./60|ceil)*60) as $at |
       if $mode == "clock" then
-        if $slot == "5h" then $at|strflocaltime("%H:%M") else ($days|split(" "))[$at|strflocaltime("%w")|tonumber] + ($at|strflocaltime("%d|%H:%M")) end
+        if $slot == "5h" then $at|t12 else ($days|split(" "))[$at|strflocaltime("%w")|tonumber] + ($at|strflocaltime("%d|")) + ($at|t12) end
       else ((($at-$now)/60|ceil) as $c | if $c > 0 then $c else 0 end) as $m |
         if $m >= 1440 then "\($m/1440|floor)d\($m%1440/60|floor)h" elif $m >= 60 then "\($m/60|floor)h\($m%60)m" else "\($m)m" end
       end | $g + . end;
     (.rate_limits.five_hour.resets_at|txt("5h")), (.rate_limits.seven_day.resets_at|txt("7d"))' <<<"$input" 2>/dev/null)
 fi
-# Appended to a 5h/7d slot's values: reset text and the click glyph, or the "hidden" glyph when resets are off.
-reset_tail() { if [[ $resets_mode == off ]]; then TAIL=" $value_color$RESETS_CLICK_GLYPH_HIDDEN_SQUARED_PLUS_THEN_LEFT_POINTING_SMALL_TRIANGLE$reset"; else TAIL=" $value_color${1:+$1 }$RESETS_CLICK_GLYPH_SHOWN_SQUARED_MINUS_THEN_LEFT_POINTING_SMALL_TRIANGLE$reset"; fi; }
+# Appended to a 5h/7d slot's values: the reset text, if any and resets are on.
+reset_tail() { TAIL=; [[ $resets_mode != off && -n $1 ]]&&TAIL=" $value_color$1$reset"; }
 reset_tail "$five_reset"; five_tail=$TAIL; reset_tail "$seven_reset"; seven_tail=$TAIL
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
@@ -269,12 +271,12 @@ fit_rows=$(get_cfg '.fit.rows' '1')
 F=" "
 paren() { if [[ $F == *" no_parens "* ]]; then P=$1; else P="($1)"; fi; }
 lab() { printf '%s%s%s' "$label_color" "$1" "$reset"; }   # only used outside the fit loop
-pct_paren() { pct_text "$1"; paren "$PCT"; }               # sets P
+pct_paren() { pct_text "$1"; [[ -n ${2:-} ]]&&PCT=$2$PCT$link_close; paren "$PCT"; }  # sets P; $2 links the N%
 
 # Builders fill seg_top[] (label + bar) and seg_bot[] (values). A segment with both empty is omitted.
 build() {
   local s top bot used total pct free1 free0 L W
-  seg_top=() seg_bot=() seg_link=()
+  seg_top=() seg_bot=()
   for s in "${seg_list[@]}"; do
     top= bot=
     case $s in
@@ -298,10 +300,10 @@ build() {
         if [[ $F != *" disk_value "* ]]; then if [[ $F == *" disk_int "* ]]; then bot="$value_color$free0$reset"; else bot="$value_color$free1$reset"; fi; [[ $F == *" no_free "* ]]||bot+=" free"; fi ;;
       five_hour)
         [[ -n $five_pct && $F != *" five_segment "* ]]||continue
-        [[ $F == *" five_label "* ]]||top="$label_color$L_five$reset"; bar "$five_pct" "$W_five"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$five_pct"; bot=$P; [[ $F == *" resets "* ]]||bot+=$five_tail ;;
+        [[ $F == *" five_label "* ]]||top="$label_color$L_five$reset"; bar "$five_pct" "$W_five"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$five_pct" "$link5"; bot=$P; [[ $F == *" resets "* ]]||bot+=$five_tail ;;
       seven_day)
         [[ -n $seven_pct && $F != *" seven_segment "* ]]||continue
-        [[ $F == *" seven_label "* ]]||top="$label_color$L_seven$reset"; bar "$seven_pct" "$W_seven"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$seven_pct"; bot=$P; [[ $F == *" resets "* ]]||bot+=$seven_tail ;;
+        [[ $F == *" seven_label "* ]]||top="$label_color$L_seven$reset"; bar "$seven_pct" "$W_seven"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$seven_pct" "$link7"; bot=$P; [[ $F == *" resets "* ]]||bot+=$seven_tail ;;
       fable)
         [[ $F != *" fable_segment "* ]]||continue
         if [[ $F == *" fable_label "* ]]; then :; elif [[ $F == *" fable_short "* ]]; then top="$label_color${L_fable:0:1}$reset"; else top="$label_color$L_fable$reset"; fi
@@ -309,20 +311,16 @@ build() {
     esac
     [[ -n $top$bot ]]||continue
     seg_top+=("$top"); seg_bot+=("$bot")
-    case $s in five_hour) seg_link+=("$link5");; seven_day) seg_link+=("$link7");; *) seg_link+=("");; esac
   done
 }
-# Wraps text $2 in link $1 (sets LNK); empty text or no link leaves it bare.
-wrap_link() { LNK=$2; [[ -n $1 && -n $2 ]]&&LNK=$1$2$link_close; }
 # flat: one row, "top bot" per segment. stacked: two rows, each segment padded to max(top,bot) so columns align.
-assemble_flat() { local i part out=; for i in "${!seg_top[@]}"; do part=${seg_top[i]}; [[ -n $part && -n ${seg_bot[i]} ]]&&part+=' '; part+=${seg_bot[i]}; wrap_link "${seg_link[i]}" "$part"; out+=${out:+$sep}$LNK; done; row1=$out row2=; }
+assemble_flat() { local i part out=; for i in "${!seg_top[@]}"; do part=${seg_top[i]}; [[ -n $part && -n ${seg_bot[i]} ]]&&part+=' '; part+=${seg_bot[i]}; out+=${out:+$sep}$part; done; row1=$out row2=; }
 assemble_stacked() {
   local i t b wt wb w pad r1= r2=
   for i in "${!seg_top[@]}"; do
     t=${seg_top[i]} b=${seg_bot[i]}; cells "$t"; wt=$N; cells "$b"; wb=$N; w=$((wt>wb?wt:wb))
-    # Padding stays outside the link.
-    wrap_link "${seg_link[i]}" "$t"; printf -v pad '%*s' $((w-wt)) ''; r1+=${r1:+$sep}$LNK$pad
-    wrap_link "${seg_link[i]}" "$b"; printf -v pad '%*s' $((w-wb)) ''; r2+=${r2:+$sep}$LNK$pad
+    printf -v pad '%*s' $((w-wt)) ''; r1+=${r1:+$sep}$t$pad
+    printf -v pad '%*s' $((w-wb)) ''; r2+=${r2:+$sep}$b$pad
   done
   # Claude Code trims leading whitespace per row; pad row starts with U+2800 (renders blank, counts one cell).
   local lead; lead=${r1%%[! ]*}; r1=${lead// /⠀}${r1:${#lead}}; lead=${r2%%[! ]*}; r2=${lead// /⠀}${r2:${#lead}}

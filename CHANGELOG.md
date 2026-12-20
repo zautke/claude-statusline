@@ -5,6 +5,15 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
+## [3.7.0] — 2026-12-13
+
+### Minor changes
+
+- **Reset times in 12-hour form.** The clock format now prints `↻10:13p` for the 5h window and `↻M16|2:00a` for the 7d window: the hour without a leading zero, then `a` or `p`; midnight is `12:00a` and noon `12:00p`. Both renderers.
+- **The click hint icons are gone.** The `⊟◂` and `⊞◂` glyphs after the 5h and 7d slots are removed, with their constants.
+- **The toggle link covers only the percentage.** The Ctrl/Cmd+click OSC 8 link now spans only the `N%` inside the 5h and 7d parentheses, not the whole slot. On a stacked line only the values row carries it.
+- **Plain-click toggle in a band above the prompt.** The mod draws a row with a `5h N%` and a `7d N%` button. A plain click on either (fullscreen rendering), or Enter on a focused button, toggles the reset times as `/statusline-resets` does, and the status line redraws at once. The row appears once the first usage figures arrive and redraws when they change. Claude Code 2.1.346 does not let the status line itself react to a plain click: a mod's `StatusLine` hook may draw only `Box`, `Text` and `Link`, and status-line links open only on Ctrl/Cmd+click, so the plain click lives in the band.
+
 ## [3.6.0] — 2026-12-11
 
 ### Changed

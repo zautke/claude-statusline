@@ -72,25 +72,26 @@ Configure it in `statusline.json`. Without the key the guard is on, with one rul
 
 ## Reset times
 
-Each 5h and 7d slot shows when its limit resets, then a click hint (clock values below are UTC; you see your local time):
+Each 5h and 7d slot shows when its limit resets (clock values below are UTC; you see your local time):
 
 ```text
-5h [██░░░░░░░░░░] (20%) ↻22:13 ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻M16|02:00 ⊟◂ clock (default)
-5h [██░░░░░░░░░░] (20%) ↻2h13m ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻4d6h ⊟◂      countdown
+5h [██░░░░░░░░░░] (20%) ↻10:13p ● 7d [████░░░░░░░░] (30%) ↻M16|2:00a clock (default)
+5h [██░░░░░░░░░░] (20%) ↻2h13m ● 7d [████░░░░░░░░] (30%) ↻4d6h       countdown
 ```
 
-- `clock`: 5h as 24h local `↻HH:MM`; 7d as day code, day of month and 24h `HH:MM`, `↻F20|14:00`. Day codes: `M T W R F Sa Su` (Mon to Sun, `R` is Thursday). Reset times are rounded up to the next minute.
+- `clock`: 5h as 12-hour local time, `↻h:MM` then `a` or `p` (`↻9:05a`, `↻10:13p`, midnight `↻12:00a`); 7d as day code, day of month and the same 12-hour time, `↻F20|2:00p`. Day codes: `M T W R F Sa Su` (Mon to Sun, `R` is Thursday). Reset times are rounded up to the next minute.
 - `countdown`: `↻2h13m`, `↻42m`, `↻4d6h`. When the status line is claude-statusline's own, selecting it sets `statusLine.refreshInterval` to 60 if none is set, and leaving it removes a `refreshInterval` of exactly 60 (any other value is kept). With any other status line, set `refreshInterval` to 60 or less yourself.
-- `⊟◂` means reset times are shown, `⊞◂` that they are hidden. The `resets` fit-ladder step drops the reset text first when the line does not fit. It is first only in the default ladder: a custom `fit.ladder` is used as written, so add `"resets"` at its front (or set `"resets": false`).
+- The `resets` fit-ladder step drops the reset text first when the line does not fit. It is first only in the default ladder: a custom `fit.ladder` is used as written, so add `"resets"` at its front (or set `"resets": false`).
 - Config keys in `statusline.json`: `resets` (bool, default `true`) and `resets_format` (`clock` or `countdown`).
 
-Three ways to toggle, all writing only those two keys:
+Four ways to toggle, all writing only those two keys:
 
 | How | Does | Needs |
 | --- | --- | --- |
 | `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Instant, no model turn | Claude Code 2.1.345 or later |
 | `ctrl+x r` | Same as `/statusline-resets toggle`; bound by the installer in `keybindings.json` | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click on the 5h or 7d slot | Toggles on/off | A terminal with hyperlink support and a registered handler (below); no link under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>` |
+| Click a `5h N%` or `7d N%` button in the band above the prompt | Toggles on/off; a plain click in fullscreen rendering (`/tui fullscreen`), Enter on a focused button elsewhere | Claude Code 2.1.345 or later; shown once the first usage figures arrive |
+| Ctrl/Cmd+click on the `N%` inside the 5h or 7d parentheses | Toggles on/off | A terminal with hyperlink support and a registered handler (below); no link under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>` |
 
 On older Claude Code, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` or `--format clock|countdown`.
 

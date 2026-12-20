@@ -169,55 +169,56 @@ try {
     $ic = [Globalization.CultureInfo]::InvariantCulture
     function Clock([long]$at, [string]$slot) {
         $t = [DateTimeOffset]::FromUnixTimeSeconds([long]([math]::Ceiling($at / 60.0) * 60)).ToLocalTime()
-        if ($slot -eq '5h') { return '↻' + $t.ToString('HH:mm', $ic) }
-        return '↻' + $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[[int]$t.DayOfWeek] + $t.ToString('dd|HH:mm', $ic)
+        $h12 = '{0}:{1:00}{2}' -f (($t.Hour + 11) % 12 + 1), $t.Minute, ($t.Hour -lt 12 ? 'a' : 'p')
+        if ($slot -eq '5h') { return "↻$h12" }
+        return '↻' + $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[[int]$t.DayOfWeek] + $t.ToString('dd|', $ic) + $h12
     }
     $B5 = '5h [██░░░░░░░░░░] (20%)'; $B7 = '7d [████░░░░░░░░] (30%)'; $cd = '"resets_format":"countdown"'
     $fix = Pay 1794435180 1794794400
-    Want 'countdown' (Rr $cd $fix) "$B5 ↻2h13m ⊟◂ ● $B7 ↻4d6h ⊟◂"
-    $clockLine = "$B5 $(Clock 1794435180 '5h') ⊟◂ ● $B7 $(Clock 1794794400 '7d') ⊟◂"
+    Want 'countdown' (Rr $cd $fix) "$B5 ↻2h13m ● $B7 ↻4d6h"
+    $clockLine = "$B5 $(Clock 1794435180 '5h') ● $B7 $(Clock 1794794400 '7d')"
     Want 'clock' (Rr '' $fix) $clockLine
     Want 'clock-explicit' (Rr '"resets":true,"resets_format":"clock"' $fix) $clockLine
     # Day codes: 7 consecutive LOCAL dates at 12:00 from Sunday 2026-11-15, so the weekday is the same in every zone
     # (and no DST edge is near); literal codes, not the renderer's constant.
     function LocalEpoch([int]$day, [int]$h, [int]$m, [int]$s) { ([DateTimeOffset][datetime]::new(2026, 11, $day, $h, $m, $s, [DateTimeKind]::Local)).ToUnixTimeSeconds() }
     $codes = @('Su', 'M', 'T', 'W', 'R', 'F', 'Sa')
-    for ($k = 0; $k -le 6; $k++) { Want "day $k" (Rr '' (Pay $null (LocalEpoch (15 + $k) 12 0 0))) "$B5 ⊟◂ ● $B7 ↻$($codes[$k])$(15 + $k)|12:00 ⊟◂" }
-    # Round-up: local 13:59:59 reaches 14:00 and Saturday 23:59:59 reaches Sunday 22 00:00; an exact minute stays.
-    Want 'roundup' (Rr '' (Pay (LocalEpoch 15 13 59 59) (LocalEpoch 21 23 59 59))) "$B5 ↻14:00 ⊟◂ ● $B7 ↻Su22|00:00 ⊟◂"
-    Want 'exact' (Rr '' (Pay (LocalEpoch 15 13 59 0) $null)) "$B5 ↻13:59 ⊟◂ ● $B7 ⊟◂"
+    for ($k = 0; $k -le 6; $k++) { Want "day $k" (Rr '' (Pay $null (LocalEpoch (15 + $k) 12 0 0))) "$B5 ● $B7 ↻$($codes[$k])$(15 + $k)|12:00p" }
+    # Round-up: local 13:59:59 reaches 2:00p and Saturday 23:59:59 reaches Sunday 22 12:00a; an exact minute stays.
+    Want 'roundup' (Rr '' (Pay (LocalEpoch 15 13 59 59) (LocalEpoch 21 23 59 59))) "$B5 ↻2:00p ● $B7 ↻Su22|12:00a"
+    Want 'exact' (Rr '' (Pay (LocalEpoch 15 13 59 0) $null)) "$B5 ↻1:59p ● $B7"
     # Countdown minutes, a sub-minute remainder rounding up, and a reset already past.
-    Want 'minutes' (Rr $cd (Pay 1794427500 1794427261)) "$B5 ↻5m ⊟◂ ● $B7 ↻2m ⊟◂"
+    Want 'minutes' (Rr $cd (Pay 1794427500 1794427261)) "$B5 ↻5m ● $B7 ↻2m"
     # Countdown thresholds: 59m stays minutes, 60m turns into hours, 1439m stays hours, 1440m turns into days.
-    Want 'bounds-hour' (Rr $cd (Pay 1794430740 1794430800)) "$B5 ↻59m ⊟◂ ● $B7 ↻1h0m ⊟◂"
-    Want 'bounds-day' (Rr $cd (Pay 1794513540 1794513600)) "$B5 ↻23h59m ⊟◂ ● $B7 ↻1d0h ⊟◂"
+    Want 'bounds-hour' (Rr $cd (Pay 1794430740 1794430800)) "$B5 ↻59m ● $B7 ↻1h0m"
+    Want 'bounds-day' (Rr $cd (Pay 1794513540 1794513600)) "$B5 ↻23h59m ● $B7 ↻1d0h"
     # Out of range (a millisecond epoch, 1e300, negative): no reset text, each slot on its own, both formats.
     foreach ($x in '', $cd) {
-        Want "out-of-range [$x]" (Rr $x (Pay '1794435180000' '1e300')) "$B5 ⊟◂ ● $B7 ⊟◂"
-        Want "out-of-range-one [$x]" (Rr $x (Pay '-60' '1794794400')) "$B5 ⊟◂ ● $B7 $(if ($x) { '↻4d6h' } else { Clock 1794794400 '7d' }) ⊟◂"
+        Want "out-of-range [$x]" (Rr $x (Pay '1794435180000' '1e300')) "$B5 ● $B7"
+        Want "out-of-range-one [$x]" (Rr $x (Pay '-60' '1794794400')) "$B5 ● $B7 $(if ($x) { '↻4d6h' } else { Clock 1794794400 '7d' })"
     }
-    Want 'past' (Rr $cd (Pay 1794426600 $null)) "$B5 ↻0m ⊟◂ ● $B7 ⊟◂"
-    Want 'off' (Rr '"resets":false' $fix) "$B5 ⊞◂ ● $B7 ⊞◂"
-    Want 'off-countdown' (Rr '"resets":false,"resets_format":"countdown"' $fix) "$B5 ⊞◂ ● $B7 ⊞◂"
+    Want 'past' (Rr $cd (Pay 1794426600 $null)) "$B5 ↻0m ● $B7"
+    Want 'off' (Rr '"resets":false' $fix) "$B5 ● $B7"
+    Want 'off-countdown' (Rr '"resets":false,"resets_format":"countdown"' $fix) "$B5 ● $B7"
     # Absent 5h reset time: glyph only on 5h, 7d intact. Absent 5h window: the 7d slot alone, still correct.
-    Want 'no-five-reset' (Rr $cd (Pay $null 1794794400)) "$B5 ⊟◂ ● $B7 ↻4d6h ⊟◂"
-    Want 'no-five-window' (Rr $cd '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}') "$B7 ↻4d6h ⊟◂"
-    Want 'non-number' (Rr $cd '{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":"soon"},"seven_day":{"used_percentage":30,"resets_at":null}}}') "$B5 ⊟◂ ● $B7 ⊟◂"
+    Want 'no-five-reset' (Rr $cd (Pay $null 1794794400)) "$B5 ● $B7 ↻4d6h"
+    Want 'no-five-window' (Rr $cd '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}') "$B7 ↻4d6h"
+    Want 'non-number' (Rr $cd '{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":"soon"},"seven_day":{"used_percentage":30,"resets_at":null}}}') "$B5 ● $B7"
     # Stacked: reset text and glyph sit on the values row only; every separator column lines up.
     $stk2 = Rr "$cd,`"fit`":{`"rows`":2}" $fix (37 + $margin)
     if ((Get-Rows $stk2).Count -ne 2) { Fail "resets stacked: expected 2 rows: $stk2" }
     $s1, $s2 = Get-Rows $stk2
-    if ($s1 -match '[↻⊟]' -or $s2 -notlike '*(20%) ↻2h13m ⊟◂*(30%) ↻4d6h ⊟◂*') { Fail "resets stacked rows wrong:`n$stk2" }
+    if ($s1 -match '[↻⊟]' -or $s2 -notlike '*(20%) ↻2h13m*(30%) ↻4d6h*') { Fail "resets stacked rows wrong:`n$stk2" }
     function Seps([string]$s) { (@(for ($i = 0; $i -lt $s.Length; $i++) { if ($s[$i] -eq '●') { $i } }) -join ' ') }
     if (-not (Seps $s1) -or (Seps $s1) -ne (Seps $s2)) { Fail "resets stacked separators misaligned: [$(Seps $s1)] [$(Seps $s2)]" }
     # Colour: the reset text and glyph carry the value colour (SGR 38;5;243).
     Set-Config ('{"segments":["model","five_hour","seven_day"],' + $cd + '}')
     $col = Invoke-Renderer -stdin $fix -extraEnv @{ COLUMNS = 400; NO_COLOR = $null }
     $V = "$([char]27)[38;5;243m"; $Z = "$([char]27)[0m"
-    if (-not $col.Contains("$V↻2h13m ⊟◂$Z") -or -not $col.Contains("$V↻4d6h ⊟◂$Z")) { Fail "resets colour: value SGR missing: $($col -replace [char]27, '\e')" }
+    if (-not $col.Contains("$V↻2h13m$Z") -or -not $col.Contains("$V↻4d6h$Z")) { Fail "resets colour: value SGR missing: $($col -replace [char]27, '\e')" }
     # The whole coloured line, byte for byte; the sh twin asserts the same literal (model colour, bar gradient, SGR order).
     $E = [char]27
-    Want 'colour-line' ($col -replace [char]27, '\e') ("${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;5;59m░░░░░░░░░░${E}[0m] (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m ⊟◂${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m█${E}[38;5;59m░░░░░░░░${E}[0m] (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h ⊟◂${E}[0m" -replace [char]27, '\e')
+    Want 'colour-line' ($col -replace [char]27, '\e') ("${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;5;59m░░░░░░░░░░${E}[0m] (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m█${E}[38;5;59m░░░░░░░░${E}[0m] (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h${E}[0m" -replace [char]27, '\e')
 
     # ---- exclusion ladder map. Segments pinned (no /tmp) so every machine renders the same stages. ----
     $order = @('resets', 'disk_label','ctx_int', 'no_parens', 'disk_int', 'ctx_no_total', 'no_free', 'fable_short', 'disk_value', 'ctx_no_used', 'fable_label', 'fable_segment', 'seven_label', 'five_label', 'ctx_label', 'seven_segment', 'five_segment')
@@ -238,7 +239,7 @@ try {
     $diskTok = "$($m.Groups[1].Value)$($m.Groups[2].Value)"
     # Each step on its own: exactly its declared change to the bars-off baseline, nothing else.
     $expect = [ordered]@{
-        resets        = $base.Replace(' ↻2h13m ⊟◂', '').Replace(' ↻4d6h ⊟◂', '')
+        resets        = $base.Replace(' ↻2h13m', '').Replace(' ↻4d6h', '')
         disk_label   = $base.Replace('disk ', '')
         ctx_int       = $base.Replace('51.1K/', '51K/')
         no_parens     = $base.Replace('(', '').Replace(')', '')
@@ -252,8 +253,8 @@ try {
         seven_label   = $base.Replace('7d (', '(')
         five_label    = $base.Replace('5h (', '(')
         ctx_label     = $base.Replace('ctx 51.1K', '51.1K')
-        seven_segment = $base.Replace(' ● 7d (30%) ↻4d6h ⊟◂', '')
-        five_segment  = $base.Replace(' ● 5h (20%) ↻2h13m ⊟◂', '')
+        seven_segment = $base.Replace(' ● 7d (30%) ↻4d6h', '')
+        five_segment  = $base.Replace(' ● 5h (20%) ↻2h13m', '')
     }
     foreach ($s in $expect.Keys) {
         if ($expect[$s] -eq $base) { Fail "ladder ${s}: expectation is a no-op on baseline: $base" }
@@ -299,23 +300,21 @@ try {
     $flatCfg = '{' + $cd + ',"segments":["model","five_hour","seven_day","fable"]}'
     LCfg $lhome $flatCfg; LCfg $dhome $flatCfg
     $O5 = "${O}id=bsl-5h;claude-statusline://toggle?slot=5h&profile=t$ST"; $O7 = "${O}id=bsl-7d;claude-statusline://toggle?slot=7d&profile=t$ST"
-    # Flat: the link opens before the label and closes after the glyph, before the separator.
+    # Flat: each link covers only the coloured N% inside the parentheses.
     $lk = Lr $lhome 400
-    $want = [regex]::Escape("$O5$E[38;5;240m5h") + '.*' + [regex]::Escape("⊟◂$E[0m$C$E[38;5;237m ● $E[0m$O7$E[38;5;240m7d") + '.*' + [regex]::Escape("⊟◂$E[0m$C$E[38;5;237m ● ")
+    $want = [regex]::Escape("$E[38;5;240m5h") + '.*' + [regex]::Escape("($O5$E[38;2;") + '[0-9;]+m' + [regex]::Escape("20%$E[0m$C)") + '.*' + [regex]::Escape("$E[38;5;240m7d") + '.*' + [regex]::Escape("($O7$E[38;2;") + '[0-9;]+m' + [regex]::Escape("30%$E[0m$C)")
     if ($lk -notmatch $want) { Fail "link flat: $($lk -replace [char]27, '\e')" }
     if ((NLinks $lk) -ne 2) { Fail "link flat: want 2 links, got $(NLinks $lk)" }
     # Default config dir ~/.claude: no profile parameter.
     $dl = Lr $dhome 400
     if (-not $dl.Contains("${O}id=bsl-5h;claude-statusline://toggle?slot=5h$ST") -or -not $dl.Contains("${O}id=bsl-7d;claude-statusline://toggle?slot=7d$ST") -or $dl.Contains('profile=')) { Fail "link default dir: $($dl -replace [char]27, '\e')" }
-    # Stacked: each row links both slots under the same id; padding stays outside the link; separators still align.
+    # Stacked: only the values row carries the links, each on its N%; separators still align.
     LCfg $lhome ('{' + $cd + ',"segments":["five_hour","seven_day"],"fit":{"rows":2}}')
     $ls2 = Lr $lhome (37 + $margin)
     if ((Get-Rows $ls2).Count -ne 2) { Fail "link stacked: expected 2 rows: $($ls2 -replace [char]27, '\e')" }
     $l1, $l2 = Get-Rows $ls2
-    foreach ($r in $l1, $l2) {
-        if ($r -notmatch ([regex]::Escape($O5) + '.*' + [regex]::Escape($C) + '.*' + [regex]::Escape($O7) + '.*' + [regex]::Escape($C)) -or (NLinks $r) -ne 2 -or $r.Contains(" $C")) { Fail "link stacked row: $($r -replace [char]27, '\e')" }
-    }
-    if (-not $l2.Contains("$C ")) { Fail "link stacked: no padding after a link: $($l2 -replace [char]27, '\e')" }
+    if ((NLinks $l1) -ne 0) { Fail "link stacked bars row: $($l1 -replace [char]27, '\e')" }
+    if ($l2 -notmatch ([regex]::Escape("($O5") + '.*' + [regex]::Escape("20%$E[0m$C)") + '.*' + [regex]::Escape("($O7") + '.*' + [regex]::Escape("30%$E[0m$C)")) -or (NLinks $l2) -ne 2) { Fail "link stacked values row: $($l2 -replace [char]27, '\e')" }
     if (-not (Seps (Strip $l1)) -or (Seps (Strip $l1)) -ne (Seps (Strip $l2))) { Fail 'link stacked separators misaligned' }
     # Fit regression: at every stage the linked render draws exactly what the unlinked one (TMUX) draws.
     LCfg $lhome ('{' + $cd + ',"segments":["model","cwd","context","disk","five_hour","seven_day","fable"],"fit":{"rows":2}}')
@@ -353,7 +352,7 @@ try {
     # The five_segment ladder step drops the whole 5h slot, link included.
     LCfg $lhome ('{' + $cd + ',"segments":["five_hour","seven_day"],"fit":{"rows":1,"ladder":["five_segment"]}}')
     $l5 = Lr $lhome 10
-    if ($l5.Contains('bsl-5h') -or $l5 -notmatch ([regex]::Escape($O7) + '.*7d.*' + [regex]::Escape($C)) -or (NLinks $l5) -ne 1 -or ([regex]::Matches($l5, [regex]::Escape($C))).Count -ne 1) { Fail "link five_segment: $($l5 -replace [char]27, '\e')" }
+    if ($l5.Contains('bsl-5h') -or $l5 -notmatch ('7d.*' + [regex]::Escape("($O7") + '.*' + [regex]::Escape("30%$E[0m$C)")) -or (NLinks $l5) -ne 1 -or ([regex]::Matches($l5, [regex]::Escape($C))).Count -ne 1) { Fail "link five_segment: $($l5 -replace [char]27, '\e')" }
 
     if ((Invoke-Renderer -argv @('-Help')) -notlike 'Usage:*') { Fail 'usage' }
 

@@ -62,17 +62,18 @@ EDITING
 SYNOPSIS
   /statusline-resets [toggle|on|off|clock|countdown|status]
   ctrl+x r      same as toggle; bound by the installer
-  click         Ctrl/Cmd+click on a 5h or 7d slot toggles on/off
+  band          click 5h N% or 7d N% above the prompt: plain click in fullscreen, toggles on/off
+  click         Ctrl/Cmd+click on the N% inside the 5h or 7d parentheses toggles on/off
 FORMATS
-  clock      5h ↻22:13; 7d ↻F20|14:00 (day code, day of month, HH:MM, local time). Day codes M T W R F Sa Su (R is Thursday).
+  clock      5h ↻10:13p; 7d ↻F20|2:00p (day code, day of month, 12-hour time with a or p, local time). Day codes M T W R F Sa Su (R is Thursday).
   countdown  ↻2h13m, ↻42m, ↻4d6h. Sets statusLine.refreshInterval to 60 when the status line is ours and none is set.
-HINTS
-  ⊟◂ reset times shown, ⊞◂ hidden. On a narrow line the "resets" fit step drops them first (in the default ladder).
+FIT
+  On a narrow line the "resets" fit step drops them first (in the default ladder).
 CONFIG
   resets         true | false (default true)
   resets_format  clock | countdown (default clock)
 NO CLICK
-  Under tmux, WSL or NO_COLOR, or with a config dir other than ~/.claude or ~/.claude-<name>: use the command or the key.
+  Under tmux, WSL or NO_COLOR, or with a config dir other than ~/.claude or ~/.claude-<name>: use the band, the command or the key.
 OLDER CLAUDE CODE
   Run scripts/resets-toggle.sh (resets-toggle.ps1 on Windows) with --get, --set on|off|toggle, or --format clock|countdown.`,
 
