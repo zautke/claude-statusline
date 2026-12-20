@@ -46,7 +46,7 @@ test('index lists every topic; a bad topic names the valid ones; page numbers cl
   expect(idx.split('\n')[0]).toBe('statusline-help') // the index fits a 24-row, 80-column terminal on one page
   expect(idx.split('\n').length <= DEFAULT_ROWS - RESERVE_ROWS).toBe(true)
   expect(idx).toContain('  install   install, update, uninstall') // a line that fits keeps its column alignment
-  expect(helpPage('nope', 80, 24)).toBe('No help topic "nope". Topics: install, config, resets, guard, fable, drift.')
+  expect(helpPage('nope', 80, 24)).toBe('No help topic "nope". Topics: install, config, resets, guard, fable.')
   const last = Number(helpPage('guard', 80, 20).split('\n')[0].match(/\(1\/(\d+)\)/)![1])
   expect(helpPage('guard 99', 80, 20)).toBe(helpPage(`guard ${last}`, 80, 20))
   expect(helpPage('GUARD', 80, 200)).toBe(helpPage('guard', 80, 200))

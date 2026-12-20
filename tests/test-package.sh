@@ -19,11 +19,11 @@ load_identity "$plugin/config/identity.env"
 . "$plugin/config/constants.sh"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
-semver_ok() { [[ $1 =~ $PLAIN_SEMVER_MAJOR_DOT_MINOR_DOT_PATCH_DIGITS_ONLY ]]; }
+semver_ok() { [[ $1 =~ $SEMVER_MAJOR_DOT_MINOR_DOT_PATCH_OPTIONAL_PLUS_BUILD_NUMBER ]]; }
 
 # Manifests agree with config/identity.env.
 jq -e --arg n "$PLUGIN_NAME" '.name==$n' "$plugin/.claude-plugin/plugin.json" >/dev/null || fail 'plugin.json name'
-semver_ok "$(jq -r .version "$plugin/.claude-plugin/plugin.json")" || fail 'plugin.json version is not plain SemVer MAJOR.MINOR.PATCH'
+semver_ok "$(jq -r .version "$plugin/.claude-plugin/plugin.json")" || fail 'plugin.json version is not SemVer MAJOR.MINOR.PATCH[+BUILD]'
 jq -e --arg m "$MARKETPLACE" --arg n "$PLUGIN_NAME" '.name==$m and (.plugins|length)==1 and .plugins[0].name==$n and .plugins[0].source=="."' \
   "$plugin/.claude-plugin/marketplace.json" >/dev/null || fail 'marketplace.json identity'
 jq -e '.skill_name=="configure-statusline" and (.evals|length)==5' "$plugin/skills/configure-statusline/evals/evals.json" >/dev/null || fail 'skill evals'
@@ -42,7 +42,11 @@ for s in statusline-command statusline-launch install resets-toggle; do
   grep -q '^function Usage {' "$plugin/scripts/$s.ps1" || fail "$s.ps1 has no Usage"
 done
 
-# Negative: the org 4-part stamp and branch suffixes are rejected (PASS = rejected); marketplaces need plain SemVer.
+# The release form and the build-stamped task-branch form are accepted.
+semver_ok '1.2.0' || fail 'plain release version rejected'
+semver_ok '1.2.0+7' || fail 'build-stamped version rejected'
+# Negative: a 4-part stamp, branch suffixes and non-numeric build metadata are rejected (PASS = rejected).
+if semver_ok '1.2.0+abc'; then fail 'negative: non-numeric build accepted'; fi
 if semver_ok '1.2.0.0'; then fail 'negative: 4-part version accepted'; fi
 if semver_ok '1.2.0-feat-x'; then fail 'negative: branch suffix accepted'; fi
 
@@ -70,9 +74,9 @@ done <<<"$reg_names"
 reg_scripts=$(grep -oE 'scripts/[A-Za-z0-9_.-]+' "$plugin/hooks/register.js" | sort -u | tr '\n' ' ')
 [[ $reg_scripts == 'scripts/resets-toggle.ps1 scripts/resets-toggle.sh ' ]] || fail "register.js builds unexpected script paths: $reg_scripts"
 for s in $reg_scripts; do [[ -f $plugin/$s ]] || fail "register.js script missing: $s"; done
-# Negative: a command name that drifted from identity.env is caught (PASS = differs).
-drift=$(printf "x({name: 'statusline-resetz'})" | command_name_literals)
-[[ -n $drift && $drift != "$RESETS_COMMAND_NAME" ]] || fail 'negative: drifted command name not detected'
+# Negative: a command name that differs from identity.env is caught (PASS = differs).
+mismatch=$(printf "x({name: 'statusline-resetz'})" | command_name_literals)
+[[ -n $mismatch && $mismatch != "$RESETS_COMMAND_NAME" ]] || fail 'negative: mismatched command name not detected'
 # Install Usage lists every flag, in both twins.
 for s in install.sh install.ps1; do
   for flag in '-c, --config-dir' '-f, --force' '-U, --uninstall' '-W, --no-wt-scheme' '-h, --help'; do

@@ -1,7 +1,7 @@
 {
   "name": "claude-statusline",
-  "version": "3.7.0",
-  "description": "Configurable Claude Code status line with native limits, Fable usage, system health, terminal-width fitting, drift controls, and cross-platform renderers.",
+  "version": "3.6.1+171",
+  "description": "Configurable Claude Code status line with native limits, Fable usage, system health, terminal-width fitting, a usage guard, and cross-platform renderers.",
   "author": {
     "name": "Luke Zautke",
     "email": "me@lukezautke.com"
@@ -10,8 +10,7 @@
   "keywords": [
     "claude-code",
     "statusline",
-    "fable",
-    "drift"
+    "fable"
   ],
   "engines": {
     "claude-code": ">=2.1.345"

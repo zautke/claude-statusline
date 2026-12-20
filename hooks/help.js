@@ -19,9 +19,8 @@ TOPICS
   resets    5h/7d reset times: /statusline-resets, ctrl+x r, click
   guard     usage guard: 5h usage in context, note and pause rules
   fable     Fable usage segment and its credentials
-  drift     /drift-control menu for the drift assessor
 SEE ALSO
-  /statusline-resets   /drift-control   skill configure-statusline`,
+  /statusline-resets   skill configure-statusline`,
 
   install: `NAME
   install - plugin, status line launcher, key binding, click handler
@@ -109,14 +108,7 @@ CONFIG
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400}
   model              the name shown
   refresh_seconds    60 or more (default 600)
-  max_stale_seconds  60 or more (default 86400)`,
-
-  drift: `NAME
-  /drift-control - menu for the drift-quotient assessor
-DESCRIPTION
-  Opens a menu in the conversation to force the assessor's provider (groq, gemini, openai, ollama, or auto), pause or resume it, view recent scores, or edit its rubric. The rubric you edit lives at ~/.claude/state/drift/rubric.md, copied from the plugin on first edit; settings live in ~/.claude/state/drift/<session>.control.json.
-STATUS
-  The assessor is not wired as a hook yet: the menu edits its settings and rubric, but nothing scores sessions.`,
+  max_stale_seconds  60 or more (default 86400)`
 }
 
 // Wraps one line at width, leaving a line that fits as written (its column alignment intact). A "term   text" line

@@ -5,14 +5,37 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Releases are tagged `claude-statusline@X.Y.Z`
 (up to 1.1.0: `braisenly-statusline@X.Y.Z`).
 
-## [3.7.0] — 2026-12-13
+## [Unreleased]
 
-### Minor changes
+### Added
 
-- **Reset times in 12-hour form.** The clock format now prints `↻10:13p` for the 5h window and `↻M16|2:00a` for the 7d window: the hour without a leading zero, then `a` or `p`; midnight is `12:00a` and noon `12:00p`. Both renderers.
-- **The click hint icons are gone.** The `⊟◂` and `⊞◂` glyphs after the 5h and 7d slots are removed, with their constants.
-- **The toggle link covers only the percentage.** The Ctrl/Cmd+click OSC 8 link now spans only the `N%` inside the 5h and 7d parentheses, not the whole slot. On a stacked line only the values row carries it.
-- **Plain-click toggle in a band above the prompt.** The mod draws a row with a `5h N%` and a `7d N%` button. A plain click on either (fullscreen rendering), or Enter on a focused button, toggles the reset times as `/statusline-resets` does, and the status line redraws at once. The row appears once the first usage figures arrive and redraws when they change. Claude Code 2.1.346 does not let the status line itself react to a plain click: a mod's `StatusLine` hook may draw only `Box`, `Text` and `Link`, and status-line links open only on Ctrl/Cmd+click, so the plain click lives in the band.
+- **Plain-click toggle in a band above the prompt.** The mod draws a row with a `5h N%` and a `7d N%` button. A plain click on either (fullscreen rendering), or Enter on a focused button, toggles the reset times as `/statusline-resets` does, and the status line redraws at once. The row appears once the first usage figures arrive and redraws when they change. A status-line link opens only on Ctrl/Cmd+click, so the plain click lives in the band.
+- 12-hour reset clock, percent-only toggle link and plain-click usage band (`feat/click-percent-12h`)
+  - 160 · [a40921d](https://github.com/zautke/claude-statusline/commit/a40921d886993be2021ba14a141974a239e28e45) wip(statusline): 12-hour reset clock, percent-only toggle link, plain-click usage band
+
+### Changed
+
+- **Reset times in 12-hour form.** The clock format prints `↻10:13p` for the 5h window and `↻M16|2:00a` for the 7d window: the hour without a leading zero, then `a` or `p`; midnight is `12:00a` and noon `12:00p`. Both renderers.
+- **The toggle link covers only the percentage.** The Ctrl/Cmd+click link spans only the `N%` inside the 5h and 7d parentheses, not the whole slot. On a stacked line only the values row carries it.
+
+### Removed
+
+- **The click hint icons.** The `⊟◂` and `⊞◂` glyphs after the 5h and 7d slots, with their constants.
+
+## [3.6.1] - 2026-12-20
+
+### Removed
+
+- The `/drift-control` command, its scripts, Textual menu, tmux popup, rubric, tests and docs, the `drift` help topic, and the legacy `drift` segment name in `statusline.json` (a config that still lists it is now invalid and falls back to the defaults). The last code state is kept on branch `parked/drift-control`.
+
+### Changed
+
+- readme overhaul (`docs/readme-overhaul`)
+  - 160 · [d6b4bb2](https://github.com/zautke/claude-statusline/commit/d6b4bb20e3285a405ac9b99ee8afd0f7aae091c4) docs(readme): rewrite README with hero image and progressive-exclusion showcase
+  - 161 · [869bbca](https://github.com/zautke/claude-statusline/commit/869bbca13aac9f2910177b75967406cdb0b70edd) docs(readme): quote Mermaid labels so GitHub renders the fit pipeline
+  - 162 · [cd381b1](https://github.com/zautke/claude-statusline/commit/cd381b179527154ea6ee526ad10cf4bb6ae1503f) refactor(drift): remove the drift-control tooling from the plugin
+  - 164 · [dad4594](https://github.com/zautke/claude-statusline/commit/dad459476cc1ab387f57557b76766ac54f3b13ba) chore(git): ignore .worktrees/ for in-repo worktrees
+  - 165 · [a8cc70f](https://github.com/zautke/claude-statusline/commit/a8cc70f6cd62088ddb64d4b30bba3fd8edf36309) test(package): accept the build-stamped plugin version X.Y.Z+N on task branches
 
 ## [3.6.0] — 2026-12-11
 
@@ -147,3 +170,6 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ## [1.0.0] — 2026-09-20
 
 - Initial release.
+
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...HEAD
+[3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
