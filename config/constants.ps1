@@ -7,9 +7,6 @@ $PLAIN_SEMVER_MAJOR_DOT_MINOR_DOT_PATCH_DIGITS_ONLY = '^[0-9]+\.[0-9]+\.[0-9]+$'
 # Redraw nonce appended to statusLine.command by the resets toggle, e.g. " # bsl-cols=120".
 $NONCE_SUFFIX_SPACE_HASH_BSL_COLS_EQUALS_DIGITS_AT_END = ' # bsl-cols=[0-9]+$'
 
-# Drift session id: letters, digits, dot, underscore, hyphen only (no separators, no traversal).
-$SESSION_ID_ONLY_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN = '^[A-Za-z0-9._-]+$'
-
 # Count argument such as --recent 10.
 $NON_NEGATIVE_INTEGER_DIGITS_ONLY = '^[0-9]+$'
 

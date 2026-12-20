@@ -74,7 +74,6 @@ try {
     Set-Config '{bad json'
     $fallback = Invoke-Renderer
     if ($fallback -notlike '*Claude*ctx*5h*7d*Fable*') { Fail "invalid config did not fall back to defaults: $fallback" }
-    if ($fallback -like '*drift*') { Fail 'drift segment still rendered' }
     if ($fallback -match $ANSI_ESCAPE_SEQUENCE_START) { Fail 'NO_COLOR ignored: escape sequences in output' }
 
     # Terminal fit: budget is COLUMNS minus Claude Code's status-area margin.
@@ -131,9 +130,6 @@ try {
     Set-Config '{"fit":{"rows":1,"ladder":["ctx_label"]}}'
     $cl = Render 90
     if ($cl -like '*ctx*' -or $cl -notlike '*(25%)*' -or $cl -notlike '*Fable*') { Fail "custom ladder not honoured: $cl" }
-    Set-Config '{"segments":["model","five_hour","drift"],"labels":{"five_hour":"legacy"}}'
-    $legacy = Render 400
-    if ($legacy -notlike '*legacy `[*' -or $legacy -like '*drift*') { Fail "legacy drift config rejected or rendered: $legacy" }
     Set-Config '{"labels":{"five_hour":"custom"},"fit":{"rows":false}}'
     if ((Render 400) -like '*custom*') { Fail 'boolean fit.rows did not reject the config' }
     Set-Config '{"fit":{"ladder":["bogus"],"rows":2}}'
