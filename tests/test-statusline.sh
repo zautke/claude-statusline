@@ -168,7 +168,7 @@ done
 printf '%s' '{"resets":true,"resets_format":"countdown","fit":{"ladder":["resets"]},"labels":{"five_hour":"custom"}}' >"$CLAUDE_CONFIG_DIR/statusline.json"
 [[ "$(render 400)" == *custom* ]] || { printf 'valid resets config rejected\n' >&2; exit 1; }
 
-# ---- reset times on the 5h/7d slots: formats, glyph, placement. Two slots only, 400 columns (flat, unfitted). ----
+# ---- reset times on the 5h/7d slots: formats (12-hour clock), placement. Two slots only, 400 columns (flat, unfitted). ----
 rp() { printf '{"rate_limits":{"five_hour":{"used_percentage":20%s},"seven_day":{"used_percentage":30%s}}}' "${1:+,\"resets_at\":$1}" "${2:+,\"resets_at\":$2}"; }
 rr() { # $1 extra config keys, $2 payload, $3 columns (default 400)
   printf '{"segments":["five_hour","seven_day"]%s}' "${1:+,$1}" >"$CLAUDE_CONFIG_DIR/statusline.json"
@@ -177,49 +177,50 @@ rr() { # $1 extra config keys, $2 payload, $3 columns (default 400)
 want() { [[ $2 == "$3" ]] || { printf 'resets %s: got [%s] want [%s]\n' "$1" "$2" "$3" >&2; exit 1; }; }
 B5='5h [██░░░░░░░░░░] (20%)' B7='7d [████░░░░░░░░] (30%)' cd_='"resets_format":"countdown"'
 fix=$(rp 1794435180 1794794400)
-want countdown "$(rr "$cd_" "$fix")" "$B5 ↻2h13m ⊟◂ ● $B7 ↻4d6h ⊟◂"
-want clock "$(rr '' "$fix")" "$B5 ↻22:13 ⊟◂ ● $B7 ↻M16|02:00 ⊟◂"
-want clock-explicit "$(rr '"resets":true,"resets_format":"clock"' "$fix")" "$B5 ↻22:13 ⊟◂ ● $B7 ↻M16|02:00 ⊟◂"
-# Day code, day of month and HH:MM: Sunday 2026-11-15 00:00 UTC plus k days and k hours, one epoch per weekday.
+want countdown "$(rr "$cd_" "$fix")" "$B5 ↻2h13m ● $B7 ↻4d6h"
+want clock "$(rr '' "$fix")" "$B5 ↻10:13p ● $B7 ↻M16|2:00a"
+want clock-explicit "$(rr '"resets":true,"resets_format":"clock"' "$fix")" "$B5 ↻10:13p ● $B7 ↻M16|2:00a"
+# Day code, day of month and 12-hour h:MMa|p: Sunday 2026-11-15 00:00 UTC plus k days and k hours, one epoch per weekday;
+# k=0 is midnight, 12:00a.
 codes=(Su M T W R F Sa)
 for k in 0 1 2 3 4 5 6; do
-  want "day $k" "$(rr '' "$(rp '' $((1794700800+k*86400+k*3600)))")" "$B5 ⊟◂ ● $B7 ↻${codes[k]}$((15+k))|0$k:00 ⊟◂"
+  want "day $k" "$(rr '' "$(rp '' $((1794700800+k*86400+k*3600)))")" "$B5 ● $B7 ↻${codes[k]}$((15+k))|$((k==0?12:k)):00a"
 done
 # Round-up: :59:59 reaches the next minute (and Saturday 23:59:59 the next day); an exact minute stays.
-want roundup "$(rr '' "$(rp 1794751199 1795305599)")" "$B5 ↻14:00 ⊟◂ ● $B7 ↻Su22|00:00 ⊟◂"
-want exact "$(rr '' "$(rp 1794751140 '')")" "$B5 ↻13:59 ⊟◂ ● $B7 ⊟◂"
+want roundup "$(rr '' "$(rp 1794751199 1795305599)")" "$B5 ↻2:00p ● $B7 ↻Su22|12:00a"
+want exact "$(rr '' "$(rp 1794751140 '')")" "$B5 ↻1:59p ● $B7"
 # Countdown minutes, a sub-minute remainder rounding up, and a reset already past.
-want minutes "$(rr "$cd_" "$(rp 1794427500 1794427261)")" "$B5 ↻5m ⊟◂ ● $B7 ↻2m ⊟◂"
+want minutes "$(rr "$cd_" "$(rp 1794427500 1794427261)")" "$B5 ↻5m ● $B7 ↻2m"
 # Countdown thresholds: 59m stays minutes, 60m turns into hours, 1439m stays hours, 1440m turns into days.
-want bounds-hour "$(rr "$cd_" "$(rp 1794430740 1794430800)")" "$B5 ↻59m ⊟◂ ● $B7 ↻1h0m ⊟◂"
-want bounds-day "$(rr "$cd_" "$(rp 1794513540 1794513600)")" "$B5 ↻23h59m ⊟◂ ● $B7 ↻1d0h ⊟◂"
+want bounds-hour "$(rr "$cd_" "$(rp 1794430740 1794430800)")" "$B5 ↻59m ● $B7 ↻1h0m"
+want bounds-day "$(rr "$cd_" "$(rp 1794513540 1794513600)")" "$B5 ↻23h59m ● $B7 ↻1d0h"
 # Out of range (a millisecond epoch, 1e300, negative): no reset text, each slot on its own, both formats.
 for x in '' "$cd_"; do
-  want "out-of-range [$x]" "$(rr "$x" "$(rp 1794435180000 1e300)")" "$B5 ⊟◂ ● $B7 ⊟◂"
-  if [[ -n $x ]]; then w='↻4d6h'; else w='↻M16|02:00'; fi
-  want "out-of-range-one [$x]" "$(rr "$x" "$(rp -60 1794794400)")" "$B5 ⊟◂ ● $B7 $w ⊟◂"
+  want "out-of-range [$x]" "$(rr "$x" "$(rp 1794435180000 1e300)")" "$B5 ● $B7"
+  if [[ -n $x ]]; then w='↻4d6h'; else w='↻M16|2:00a'; fi
+  want "out-of-range-one [$x]" "$(rr "$x" "$(rp -60 1794794400)")" "$B5 ● $B7 $w"
 done
-want past "$(rr "$cd_" "$(rp 1794426600 '')")" "$B5 ↻0m ⊟◂ ● $B7 ⊟◂"
-want off "$(rr '"resets":false' "$fix")" "$B5 ⊞◂ ● $B7 ⊞◂"
-want off-countdown "$(rr '"resets":false,"resets_format":"countdown"' "$fix")" "$B5 ⊞◂ ● $B7 ⊞◂"
+want past "$(rr "$cd_" "$(rp 1794426600 '')")" "$B5 ↻0m ● $B7"
+want off "$(rr '"resets":false' "$fix")" "$B5 ● $B7"
+want off-countdown "$(rr '"resets":false,"resets_format":"countdown"' "$fix")" "$B5 ● $B7"
 # Absent 5h reset time: glyph only on 5h, 7d intact. Absent 5h window: the 7d slot alone, still correct.
-want no-five-reset "$(rr "$cd_" "$(rp '' 1794794400)")" "$B5 ⊟◂ ● $B7 ↻4d6h ⊟◂"
-want no-five-window "$(rr "$cd_" '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}')" "$B7 ↻4d6h ⊟◂"
-want non-number "$(rr "$cd_" '{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":"soon"},"seven_day":{"used_percentage":30,"resets_at":null}}}')" "$B5 ⊟◂ ● $B7 ⊟◂"
+want no-five-reset "$(rr "$cd_" "$(rp '' 1794794400)")" "$B5 ● $B7 ↻4d6h"
+want no-five-window "$(rr "$cd_" '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}')" "$B7 ↻4d6h"
+want non-number "$(rr "$cd_" '{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":"soon"},"seven_day":{"used_percentage":30,"resets_at":null}}}')" "$B5 ● $B7"
 # Stacked: reset text and glyph sit on the values row only; every separator column lines up.
 stk2=$(rr "$cd_,\"fit\":{\"rows\":2}" "$fix" $((37+margin)))
 [[ $(rows "$stk2") -eq 2 ]] || { printf 'resets stacked: expected 2 rows: %s\n' "$stk2" >&2; exit 1; }
 s1=$(row "$stk2" 1) s2=$(row "$stk2" 2)
-[[ $s1 != *↻* && $s1 != *⊟* && $s2 == *"(20%) ↻2h13m ⊟◂"*"(30%) ↻4d6h ⊟◂"* ]] || { printf 'resets stacked rows wrong:\n%s\n' "$stk2" >&2; exit 1; }
+[[ $s1 != *↻* && $s1 != *⊟* && $s2 == *"(20%) ↻2h13m"*"(30%) ↻4d6h"* ]] || { printf 'resets stacked rows wrong:\n%s\n' "$stk2" >&2; exit 1; }
 seps() { local s=$1 i o=; for ((i=0;i<${#s};i++)); do [[ ${s:i:1} == ● ]]&&o+="$i "; done; printf '%s' "$o"; }
 [[ -n $(seps "$s1") && $(seps "$s1") == "$(seps "$s2")" ]] || { printf 'resets stacked separators misaligned: [%s] [%s]\n' "$(seps "$s1")" "$(seps "$s2")" >&2; exit 1; }
 # Colour: the reset text and glyph carry the value colour (SGR 38;5;243).
 printf '{"segments":["model","five_hour","seven_day"],%s}' "$cd_" >"$CLAUDE_CONFIG_DIR/statusline.json"
 col=$(printf '%s' "$fix" | env -u NO_COLOR COLUMNS=400 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh")
-[[ $col == *$'\033[38;5;243m↻2h13m ⊟◂\033[0m'* && $col == *$'\033[38;5;243m↻4d6h ⊟◂\033[0m'* ]] || { printf 'resets colour: value SGR missing: %q\n' "$col" >&2; exit 1; }
+[[ $col == *$'\033[38;5;243m↻2h13m\033[0m'* && $col == *$'\033[38;5;243m↻4d6h\033[0m'* ]] || { printf 'resets colour: value SGR missing: %q\n' "$col" >&2; exit 1; }
 # The whole coloured line, byte for byte; the ps1 twin asserts the same literal (model colour, bar gradient, SGR order).
 E=$'\033'
-want colour-line "$col" "${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;5;59m░░░░░░░░░░${E}[0m] (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m ⊟◂${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m█${E}[38;5;59m░░░░░░░░${E}[0m] (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h ⊟◂${E}[0m"
+want colour-line "$col" "${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;5;59m░░░░░░░░░░${E}[0m] (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m█${E}[38;5;59m░░░░░░░░${E}[0m] (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h${E}[0m"
 # ---- exclusion ladder map. Segments pinned (no /tmp) so every machine renders the same stages. ----
 order=(resets disk_label ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label seven_segment five_segment)
 # Countdown keeps the reset text independent of the machine's time zone.
@@ -242,7 +243,7 @@ expect_step() { # $1 step, $2 expected floor output
   local o; o=$(floor "$1"); [[ $(mask_disk "$o") == "$(mask_disk "$2")" ]] || { printf 'ladder %s: got [%s] want [%s]\n' "$1" "$o" "$2" >&2; exit 1; }
 }
 t=${base//(/}; t=${t//)/}
-t2=${base// ↻2h13m ⊟◂/}; expect_step resets "${t2// ↻4d6h ⊟◂/}"
+t2=${base// ↻2h13m/}; expect_step resets "${t2// ↻4d6h/}"
 expect_step disk_label "${base//disk /}"
 expect_step ctx_int "${base//51.1K\//51K/}"
 expect_step no_parens "$t"
@@ -256,8 +257,8 @@ expect_step fable_segment "${base// ● Fable (42%)/}"
 expect_step seven_label "${base//7d (/(}"
 expect_step five_label "${base//5h (/(}"
 expect_step ctx_label "${base//ctx 51.1K/51.1K}"
-expect_step seven_segment "${base// ● 7d (30%) ↻4d6h ⊟◂/}"
-expect_step five_segment "${base// ● 5h (20%) ↻2h13m ⊟◂/}"
+expect_step seven_segment "${base// ● 7d (30%) ↻4d6h/}"
+expect_step five_segment "${base// ● 5h (20%) ↻2h13m/}"
 o=$(floor disk_int)
 [[ $o =~ $DISK_FREE_INTEGER_THEN_UNIT_THEN_SPACE_FREE ]] || { printf 'ladder disk_int: no integer disk value: %s\n' "$o" >&2; exit 1; }
 inum=${BASH_REMATCH[1]}
@@ -297,22 +298,20 @@ lhome=$HOME/.claude-t; mark "$lhome"; mark "$HOME/.claude"
 flatcfg="{$cd_,\"segments\":[\"model\",\"five_hour\",\"seven_day\",\"fable\"]}"
 lcfg "$lhome" "$flatcfg"; lcfg "$HOME/.claude" "$flatcfg"
 O5="${O}id=bsl-5h;claude-statusline://toggle?slot=5h&profile=t$ST" O7="${O}id=bsl-7d;claude-statusline://toggle?slot=7d&profile=t$ST"
-# Flat: the link opens before the label and closes after the glyph, before the separator.
+# Flat: each link covers only the coloured N% inside the parentheses.
 lk=$(lr "$lhome" 400)
-[[ $lk == *"$O5${E}[38;5;240m5h"*"⊟◂${E}[0m$C${E}[38;5;237m ● ${E}[0m$O7${E}[38;5;240m7d"*"⊟◂${E}[0m$C${E}[38;5;237m ● "* ]] || { printf 'link flat: %q\n' "$lk" >&2; exit 1; }
+[[ $lk == *"${E}[38;5;240m5h"*"($O5${E}[38;2;"*"m20%${E}[0m$C)"*"${E}[38;5;240m7d"*"($O7${E}[38;2;"*"m30%${E}[0m$C)"* ]] || { printf 'link flat: %q\n' "$lk" >&2; exit 1; }
 [[ $(nlinks "$lk") -eq 2 ]] || { printf 'link flat: want 2 links, got %s\n' "$(nlinks "$lk")" >&2; exit 1; }
 # Default config dir ~/.claude: no profile parameter.
 dl=$(lr "$HOME/.claude" 400)
 [[ $dl == *"${O}id=bsl-5h;claude-statusline://toggle?slot=5h$ST"* && $dl == *"${O}id=bsl-7d;claude-statusline://toggle?slot=7d$ST"* && $dl != *profile=* ]] || { printf 'link default dir: %q\n' "$dl" >&2; exit 1; }
-# Stacked: each row links both slots under the same id; padding stays outside the link; separators still align.
+# Stacked: only the values row carries the links, each on its N%; separators still align.
 lcfg "$lhome" "{$cd_,\"segments\":[\"five_hour\",\"seven_day\"],\"fit\":{\"rows\":2}}"
 ls2=$(lr "$lhome" $((37+margin)))
 [[ $(rows "$ls2") -eq 2 ]] || { printf 'link stacked: expected 2 rows: %q\n' "$ls2" >&2; exit 1; }
 l1=$(row "$ls2" 1) l2=$(row "$ls2" 2)
-for r in "$l1" "$l2"; do
-  [[ $r == *"$O5"*"$C"*"$O7"*"$C"* && $(nlinks "$r") -eq 2 && $r != *" $C"* ]] || { printf 'link stacked row: %q\n' "$r" >&2; exit 1; }
-done
-[[ $l2 == *"$C "* ]] || { printf 'link stacked: no padding after a link: %q\n' "$l2" >&2; exit 1; }
+[[ $(nlinks "$l1") -eq 0 ]] || { printf 'link stacked bars row: %q\n' "$l1" >&2; exit 1; }
+[[ $l2 == *"($O5"*"20%${E}[0m$C)"*"($O7"*"30%${E}[0m$C)"* && $(nlinks "$l2") -eq 2 ]] || { printf 'link stacked values row: %q\n' "$l2" >&2; exit 1; }
 [[ -n $(seps "$(strip "$l1")") && $(seps "$(strip "$l1")") == "$(seps "$(strip "$l2")")" ]] || { printf 'link stacked separators misaligned\n' >&2; exit 1; }
 # Fit regression: at every stage the linked render draws exactly what the unlinked one (TMUX) draws.
 lcfg "$lhome" "{$cd_,\"segments\":[\"model\",\"cwd\",\"context\",\"disk\",\"five_hour\",\"seven_day\",\"fable\"],\"fit\":{\"rows\":2}}"
@@ -350,7 +349,7 @@ for d in "$TMP/x" "$HOME/.claude-bad/name" "$HOME/.claude-b@d" "$HOME/claude-t";
 # The five_segment ladder step drops the whole 5h slot, link included.
 lcfg "$lhome" "{$cd_,\"segments\":[\"five_hour\",\"seven_day\"],\"fit\":{\"rows\":1,\"ladder\":[\"five_segment\"]}}"
 l5=$(lr "$lhome" 10)
-[[ $l5 != *bsl-5h* && $l5 == *"$O7"*7d*"$C"* && $(nlinks "$l5") -eq 1 && ${l5//"$C"/} == "${l5/"$C"/}" ]] || { printf 'link five_segment: %q\n' "$l5" >&2; exit 1; }
+[[ $l5 != *bsl-5h* && $l5 == *7d*"($O7"*"30%${E}[0m$C)"* && $(nlinks "$l5") -eq 1 && ${l5//"$C"/} == "${l5/"$C"/}" ]] || { printf 'link five_segment: %q\n' "$l5" >&2; exit 1; }
 
 # ---- locale independence: the render is byte-identical under any locale, and never hangs ----
 # Colour, OSC 8 links and a stacked fit at 70 and 50 columns, so the width loops in cells() run on every render. Each

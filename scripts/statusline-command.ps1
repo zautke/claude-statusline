@@ -196,7 +196,7 @@ $C_EMPTY = "$ESC[38;5;59m"              # medium gray empty cells
 # NO_COLOR (https://no-color.org): plain text, as in the Bash renderer.
 $noColor = [bool]$env:NO_COLOR
 if ($noColor) { $R = ''; $C_MODEL = ''; $C_LABEL = ''; $C_SEP = ''; $C_VAL = ''; $C_EMPTY = '' }
-# Ctrl+click links (OSC 8) over the whole 5h and 7d slots, built once. None under tmux, WSL or NO_COLOR, without the
+# Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 $id = ConvertFrom-StringData (Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/identity.env'))
 $link5 = ''; $link7 = ''; $linkClose = ''; $linkQuery = $null
@@ -345,7 +345,8 @@ if ($IsWindows) {
 }
 $fivePct = if ($null -ne $rl5h) { [int][math]::Round($rl5h) } else { $null }
 $sevenPct = if ($null -ne $rl7d) { [int][math]::Round($rl7d) } else { $null }
-# Reset text per slot, once: resets_at rounded up to the minute, then clock (local HH:mm / day code + HH) or countdown.
+# Reset text per slot, once: resets_at rounded up to the minute, then clock (local 12-hour h:mma|p / day code + day of month
+# + |h:mma|p) or countdown.
 $nowEpoch = 0L
 if (-not ($env:CLAUDE_STATUSLINE_NOW -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [long]::TryParse($env:CLAUDE_STATUSLINE_NOW, [ref]$nowEpoch))) { $nowEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Get-ResetText($at, [string]$slot) {
@@ -354,18 +355,16 @@ function Get-ResetText($at, [string]$slot) {
     $up = [long]([math]::Ceiling([double]$at / 60) * 60)
     if ($resetsMode -eq 'clock') {
         $t = [DateTimeOffset]::FromUnixTimeSeconds($up).ToLocalTime(); $ic = [Globalization.CultureInfo]::InvariantCulture
-        $s = if ($slot -eq '5h') { $t.ToString('HH:mm', $ic) } else { $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[[int]$t.DayOfWeek] + $t.ToString('dd|HH:mm', $ic) }
+        $h12 = $t.ToString('h:mm', $ic) + ($t.Hour -lt 12 ? 'a' : 'p')
+        $s = if ($slot -eq '5h') { $h12 } else { $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[[int]$t.DayOfWeek] + $t.ToString('dd|', $ic) + $h12 }
     } else {
         $m = [math]::Max(0L, [long][math]::Ceiling(($up - $nowEpoch) / 60.0))
         $s = if ($m -ge 1440) { "$([math]::Floor($m / 1440))d$([math]::Floor($m % 1440 / 60))h" } elseif ($m -ge 60) { "$([math]::Floor($m / 60))h$($m % 60)m" } else { "${m}m" }
     }
     return "$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW$s"
 }
-# Appended to a 5h/7d slot's values: reset text and the click glyph, or the "hidden" glyph when resets are off.
-function Get-ResetTail([string]$text) {
-    if ($resetsMode -eq 'off') { return " ${C_VAL}${RESETS_CLICK_GLYPH_HIDDEN_SQUARED_PLUS_THEN_LEFT_POINTING_SMALL_TRIANGLE}${R}" }
-    return " ${C_VAL}$($text ? "$text " : '')${RESETS_CLICK_GLYPH_SHOWN_SQUARED_MINUS_THEN_LEFT_POINTING_SMALL_TRIANGLE}${R}"
-}
+# Appended to a 5h/7d slot's values: the reset text, if any and resets are on.
+function Get-ResetTail([string]$text) { if ($resetsMode -ne 'off' -and $text) { return " ${C_VAL}${text}${R}" } else { return '' } }
 $fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h')
 $sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
 
@@ -378,13 +377,14 @@ if ($cfg) {
 }
 $script:F = @{}
 function Get-Paren([string]$s) { if ($script:F['no_parens']) { return $s } else { return "($s)" } }
+# A percentage in parentheses; $open, when set, links just the N%.
+function Get-PctParen([int]$p, [string]$open) { $t = Format-PctText $p; if ($open) { $t = "$open$t$linkClose" }; return Get-Paren $t }
 function Add-Bar([string]$top, [string]$bar) { if ($bar) { return ($top ? "$top $bar" : $bar) } else { return $top } }
 
 # Builders fill $segTop (label + bar) and $segBot (values). A segment with both empty is omitted.
 function Build {
     $script:segTop = [System.Collections.Generic.List[string]]::new()
     $script:segBot = [System.Collections.Generic.List[string]]::new()
-    $script:segLink = [System.Collections.Generic.List[string]]::new()
     foreach ($s in $segList) {
         $top = ''; $bot = ''
         switch ($s) {
@@ -412,13 +412,13 @@ function Build {
             'five_hour' {
                 if ($null -eq $fivePct -or $F['five_segment']) { continue }
                 if (-not $F['five_label']) { $top = "${C_LABEL}$($L['five_hour'])${R}" }
-                $top = Add-Bar $top (Get-FitBar $fivePct $Wd['five_hour']); $bot = Get-Paren (Format-PctText $fivePct)
+                $top = Add-Bar $top (Get-FitBar $fivePct $Wd['five_hour']); $bot = Get-PctParen $fivePct $link5
                 if (-not $F['resets']) { $bot += $fiveTail }
             }
             'seven_day' {
                 if ($null -eq $sevenPct -or $F['seven_segment']) { continue }
                 if (-not $F['seven_label']) { $top = "${C_LABEL}$($L['seven_day'])${R}" }
-                $top = Add-Bar $top (Get-FitBar $sevenPct $Wd['seven_day']); $bot = Get-Paren (Format-PctText $sevenPct)
+                $top = Add-Bar $top (Get-FitBar $sevenPct $Wd['seven_day']); $bot = Get-PctParen $sevenPct $link7
                 if (-not $F['resets']) { $bot += $sevenTail }
             }
             'fable' {
@@ -430,22 +430,18 @@ function Build {
         }
         if (-not ($top + $bot)) { continue }
         $script:segTop.Add($top); $script:segBot.Add($bot)
-        $script:segLink.Add($(switch ($s) { 'five_hour' { $link5 } 'seven_day' { $link7 } default { '' } }))
     }
 }
-# Wraps $text in link $open; empty text or no link leaves it bare.
-function Add-Link([string]$open, [string]$text) { if ($open -and $text) { return "$open$text$linkClose" } else { return $text } }
 # flat: one row, "top bot" per segment. stacked: two rows, each segment padded to max(top,bot) so columns align.
 function Assemble-Flat {
-    $parts = for ($i = 0; $i -lt $segTop.Count; $i++) { $t = $segTop[$i]; $b = $segBot[$i]; Add-Link $segLink[$i] ($(if ($t -and $b) { "$t $b" } else { "$t$b" })) }
+    $parts = for ($i = 0; $i -lt $segTop.Count; $i++) { $t = $segTop[$i]; $b = $segBot[$i]; $(if ($t -and $b) { "$t $b" } else { "$t$b" }) }
     $script:row1 = $parts -join (Get-Sep); $script:row2 = ''
 }
 function Assemble-Stacked {
     $r1 = @(); $r2 = @()
     for ($i = 0; $i -lt $segTop.Count; $i++) {
         $t = $segTop[$i]; $b = $segBot[$i]; $wt = Get-Cells $t; $wb = Get-Cells $b; $w = [math]::Max($wt, $wb)
-        # Padding stays outside the link.
-        $r1 += (Add-Link $segLink[$i] $t) + (' ' * ($w - $wt)); $r2 += (Add-Link $segLink[$i] $b) + (' ' * ($w - $wb))
+        $r1 += $t + (' ' * ($w - $wt)); $r2 += $b + (' ' * ($w - $wb))
     }
     $script:row1 = $r1 -join (Get-Sep); $script:row2 = $r2 -join (Get-Sep)
     # Claude Code trims leading whitespace per row; pad row starts with U+2800 (renders blank, counts one cell).

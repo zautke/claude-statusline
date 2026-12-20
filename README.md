@@ -42,7 +42,7 @@ It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a u
 - **Live subscription limits.** The 5-hour and 7-day usage windows come from Claude Code's own `rate_limits` data, each with its reset time as a clock time or a countdown.
 - **Weekly Fable usage.** The model-scoped Fable allowance, which Claude Code does not pass to status lines, is fetched in the background and cached for the whole machine.
 - **Usage guard.** Before 5-hour usage runs out, it pauses tool calls in every agent loop and resumes only when you clearly ask it to. A small model reads your prompt to decide.
-- **One-click toggles.** Ctrl/Cmd+click the 5h or 7d slot, press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
+- **One-click toggles.** Click the `5h N%` or `7d N%` button in the band above the prompt, Ctrl/Cmd+click the percentage in the status line, press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
 - **Colour that carries meaning.** Bars run a green-to-red heat gradient cell by cell. When the bars are dropped, the percentages take the colour of the bar's tip, so the warning stays visible.
 - **Two-row layout.** Optionally, labels and bars go on one row and values on the row below, aligned in columns, so the bars stay visible in narrower panes.
 - **Ring style (experimental).** Two-cell radial gauges instead of bars. They are dropped last.
@@ -71,7 +71,7 @@ After the bars are gone, these steps are applied one at a time, in this order. E
 
 | # | Step | What it removes |
 |---|---|---|
-| 1 | `resets` | Reset times and the click hint on the 5h and 7d slots |
+| 1 | `resets` | Reset times on the 5h and 7d slots |
 | 2 | `disk_label` | The `disk` label |
 | 3 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
 | 4 | `no_parens` | Parentheses around percentages |
@@ -96,14 +96,14 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-210  Opus 5.5 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (42%) ● disk [█████████░░░] 47.9G free ● 5h [█████░░░░░░░] (39%) ↻00:40 ⊟◂ ● 7d [███████░░░░░] (57%) ↻W23|00:00 ⊟◂ ● Fable [███░░░░░░░░░] (27%)
-175  Opus 5.5 ● …/dev/acme-api ● ctx [███░░░] 413.6K/1M (42%) ● disk [█████░] 47.9G free ● 5h [██░░░░] (39%) ↻00:40 ⊟◂ ● 7d [███░░░] (57%) ↻W23|00:00 ⊟◂ ● Fable [██░░░░] (27%)
-150  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 47.9G free ● 5h (39%) ↻00:40 ⊟◂ ● 7d (57%) ↻W23|00:00 ⊟◂ ● Fable (27%)
-125  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 47.9G free ● 5h (39%) ● 7d (57%) ● Fable (27%)
- 98  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M (42%) ● 47.9G free ● 5h (39%) ● 7d (57%) ● Fable (27%)
- 88  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M 42% ● 48G free ● 5h 39% ● 7d 57% ● Fable 27%
- 78  Opus 5.5 ● …/dev/acme-api ● ctx 414K 42% ● 48G ● 5h 39% ● 7d 57% ● F 27%
- 68  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57% ● F 27%
+210  Opus 5.5 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (42%) ● disk [██████████░░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻12:40a ● 7d [███████░░░░░] (57%) ↻W23|12:00a ● Fable [██░░░░░░░░░░] (15%)
+175  Opus 5.5 ● …/dev/acme-api ● ctx [███░░░░] 413.6K/1M (42%) ● disk [██████░] 37.0G free ● 5h [███░░░░] (39%) ↻12:40a ● 7d [████░░░] (57%) ↻W23|12:00a ● Fable [█░░░░░░] (15%)
+150  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 37.0G free ● 5h (39%) ↻12:40a ● 7d (57%) ↻W23|12:00a ● Fable (15%)
+125  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 37.0G free ● 5h (39%) ↻12:40a ● 7d (57%) ↻W23|12:00a ● Fable (15%)
+ 98  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M (42%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
+ 88  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M 42% ● 37G free ● 5h 39% ● 7d 57% ● Fable 15%
+ 78  Opus 5.5 ● …/dev/acme-api ● ctx 414K 42% ● 37G ● 5h 39% ● 7d 57% ● F 15%
+ 68  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57% ● F 15%
  58  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57%
  48  Opus 5.5 ● …/dev/acme-api ● 42% ● 39% ● 57%
  40  Opus 5.5 ● …/dev/acme-api ● 42%
@@ -113,7 +113,7 @@ With `"fit": {"rows": 2}`, bars survive in a 100-column pane:
 
 ```text
 Opus 5.5 ● …/dev/acme-api ● ctx [██░░░]   ● [████░]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
-                          ● 414K/1M (42%) ● 47.9G free ● (39%)      ● (57%)      ● (27%)
+         ●                ● 414K/1M (42%) ● 37.0G free ● (39%)      ● (57%)      ● (15%)
 ```
 
 Fitting does not stop at a few fixed breakpoints. The line is measured again after every step, down to the cell, so it fills the space it has.
@@ -195,7 +195,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
 | `resets` | `true` | Show reset times on the 5h and 7d slots |
-| `resets_format` | `"clock"` | `"clock"` (`↻22:40`, `↻F20\|14:00`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
+| `resets_format` | `"clock"` | `"clock"` (`↻10:40p`, `↻F20\|2:00p`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
 | `fit.rows` | `1` | `2` allows the two-row layout |
 | `fit.reserve` | `0` | Cells to leave free at the right edge, 0–200 |
 | `fit.min_bar_cells` | `5` | Bars are not shrunk below this many cells; below it they are dropped |
@@ -209,31 +209,31 @@ The file is validated on every render. If it is invalid, the renderer uses the d
 
 ## Reset times
 
-Each 5h and 7d slot shows when its window resets, followed by a two-cell click hint. The clock values below are in UTC; on your machine they are in local time.
+Each 5h and 7d slot shows when its window resets. The clock values below are in UTC; on your machine they are in local time.
 
 ```text
-5h [██░░░░░░░░░░] (20%) ↻22:13 ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻M16|02:00 ⊟◂     clock (default)
-5h [██░░░░░░░░░░] (20%) ↻2h13m ⊟◂ ● 7d [████░░░░░░░░] (30%) ↻4d6h ⊟◂          countdown
+5h [██░░░░░░░░░░] (20%) ↻10:13p ● 7d [████░░░░░░░░] (30%) ↻M16|2:00a     clock (default)
+5h [██░░░░░░░░░░] (20%) ↻2h13m ● 7d [████░░░░░░░░] (30%) ↻4d6h          countdown
 ```
 
-- **clock**: 5h as 24-hour local `↻HH:MM`. 7d as day code, day of month and time, for example `↻F20|14:00`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
+- **clock**: 5h as 12-hour local time, `↻10:13p` (hour without a leading zero, then `a` or `p`; midnight is `12:00a`, noon `12:00p`). 7d as day code, day of month and time, for example `↻F20|2:00p`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
 - **countdown**: `↻2h13m`, `↻42m`, `↻4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
-- `⊟◂` means the times are shown; `⊞◂` means they are hidden.
 
-There are three ways to toggle. All of them change only `resets` and `resets_format`:
+There are four ways to toggle. All of them change only `resets` and `resets_format`:
 
 | How | Does | Needs |
 |---|---|---|
 | `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
 | `ctrl+x r` | Same as `/statusline-resets toggle` | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click the 5h or 7d slot | Turns the times on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
+| Click `5h N%` or `7d N%` in the band above the prompt | Turns the times on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
+| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns the times on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
 
 The click handler the installer registers depends on the OS:
 
 - **macOS**: an applet, `~/Applications/claude-statusline-toggle.app`.
 - **Windows**: an `HKCU\Software\Classes\claude-statusline` registry entry, and `claude-statusline` added to Windows Terminal's `safeUriSchemes`. Pass `-W` / `--no-wt-scheme` to skip the Windows Terminal edit; the installer then prints the line to add yourself.
 - **Linux**: an `x-scheme-handler/claude-statusline` desktop entry, registered through `xdg-mime`.
-- **tmux, WSL, `NO_COLOR`**: no link is drawn. Use the command or the key.
+- **tmux, WSL, `NO_COLOR`**: no link is drawn. Use the band, the command or the key.
 
 Before a `claude-statusline://` URL reaches the handler, the whole URL is checked against the expected pattern. It is then passed as a quoted argument and never inserted into a shell command.
 

@@ -7,6 +7,23 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-20
+
+### Added
+
+- **Plain-click toggle in a band above the prompt.** The mod draws a row with a `5h N%` and a `7d N%` button. A plain click on either (fullscreen rendering), or Enter on a focused button, toggles the reset times as `/statusline-resets` does, and the status line redraws at once. The row appears once the first usage figures arrive and redraws when they change. A status-line link opens only on Ctrl/Cmd+click, so the plain click lives in the band.
+- 12-hour reset clock, percent-only toggle link and plain-click usage band (`feat/click-percent-12h`)
+  - 160 · [a40921d](https://github.com/zautke/claude-statusline/commit/a40921d886993be2021ba14a141974a239e28e45) wip(statusline): 12-hour reset clock, percent-only toggle link, plain-click usage band
+
+### Changed
+
+- **Reset times in 12-hour form.** The clock format prints `↻10:13p` for the 5h window and `↻M16|2:00a` for the 7d window: the hour without a leading zero, then `a` or `p`; midnight is `12:00a` and noon `12:00p`. Both renderers.
+- **The toggle link covers only the percentage.** The Ctrl/Cmd+click link spans only the `N%` inside the 5h and 7d parentheses, not the whole slot. On a stacked line only the values row carries it.
+
+### Removed
+
+- **The click hint icons.** The `⊟◂` and `⊞◂` glyphs after the 5h and 7d slots, with their constants.
+
 ## [3.6.1] - 2026-12-20
 
 ### Removed
@@ -156,5 +173,6 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...HEAD
+[3.6.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...claude-statusline@3.6.2
 [3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
