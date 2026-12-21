@@ -7,9 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.6.3] - 2026-12-20
+
 ### Fixed
 
 - The PowerShell renderer (and so the launcher that runs it in-process) kills itself after a hard wall-clock limit (`CLAUDE_STATUSLINE_TIMEOUT_SEC`, default 20 s, 0 disables); hung renders no longer live for days (INC-2026-12-013) (`fix/inc-2026-12-013-statusline-timeout`)
+  - 174 · [bc4191e](https://github.com/zautke/claude-statusline/commit/bc4191e702986bf6210cd366c8361d2aa4908531) docs(changelog): task bullet for fix/inc-2026-12-013-statusline-timeout
+  - 175 · [79c6b18](https://github.com/zautke/claude-statusline/commit/79c6b18e5b34179e8f06e7ef63dace06e1503921) fix(statusline): hard wall-clock limit kills a hung render (INC-2026-12-013)
+  - 176 · [b44a938](https://github.com/zautke/claude-statusline/commit/b44a93857bb2c0e7f48355c6ef75aa8b7c7e5794) fix(statusline): keep the 20 s default when CLAUDE_STATUSLINE_TIMEOUT_SEC is malformed
 
 ## [3.6.2] - 2026-12-20
 
@@ -177,6 +182,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.3...HEAD
+[3.6.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...claude-statusline@3.6.3
 [3.6.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...claude-statusline@3.6.2
 [3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
