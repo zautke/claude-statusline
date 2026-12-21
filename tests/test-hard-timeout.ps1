@@ -50,7 +50,23 @@ try {
         if (-not $p.WaitForExit(15000)) { Fail 'renderer did not exit within 15 s of stdin EOF' }
         if ($p.ExitCode -ne 0) { Fail "EOF exit code $($p.ExitCode); stderr: $($p.StandardError.ReadToEnd())" }
     } finally { if (-not $p.HasExited) { $p.Kill() } }
-    Write-Output 'PASS: test-hard-timeout.ps1 (open-stdin control hangs; limit kills it; EOF exits 0)'
+    # 4. Malformed override ('20s') must not disable the watchdog: it keeps the default. The default is lowered
+    #    to 2 s in a temp copy of the script so the test stays short; a hung child must still be killed.
+    $src = Get-Content -LiteralPath (Join-Path $Root 'scripts/hard-timeout.ps1') -Raw
+    $low = $src.Replace('$script:HardTimeoutSeconds = 20.0', '$script:HardTimeoutSeconds = 2.0')
+    if ($low -eq $src) { Fail 'default-timeout line not found in hard-timeout.ps1; update test 4' }
+    $lowPath = Join-Path $Tmp 'hard-timeout-low.ps1'
+    Set-Content -LiteralPath $lowPath -Value $low
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('pwsh')
+    foreach ($a in '-NoProfile', '-NonInteractive', '-Command', ". '$lowPath'; Start-Sleep -Seconds 60") { $psi.ArgumentList.Add($a) }
+    $psi.Environment['CLAUDE_STATUSLINE_TIMEOUT_SEC'] = '20s'
+    $psi.RedirectStandardError = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    try {
+        if (-not $p.WaitForExit(15000)) { Fail "invalid CLAUDE_STATUSLINE_TIMEOUT_SEC='20s' disabled the watchdog (hung child still alive after 15 s)" }
+        if ($p.ExitCode -eq 0) { Fail 'invalid-override child exited 0: it finished instead of being killed' }
+    } finally { if (-not $p.HasExited) { $p.Kill() } }
+    Write-Output 'PASS: test-hard-timeout.ps1 (open-stdin control hangs; limit kills it; EOF exits 0; invalid override keeps default)'
 } finally {
     Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
