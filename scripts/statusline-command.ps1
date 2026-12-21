@@ -13,6 +13,9 @@ function Usage {
 
 if ($Help) { Usage; exit 0 }
 
+# Hard wall-clock limit (INC-2026-12-013): a stuck render kills itself instead of living for days.
+. (Join-Path $PSScriptRoot 'hard-timeout.ps1')
+
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/constants.ps1')
 
 # Claude Code on Windows requires Git Bash. Reuse canonical renderer so both
