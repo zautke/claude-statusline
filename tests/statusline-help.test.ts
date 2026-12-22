@@ -6,16 +6,18 @@ const topics = Object.keys(TOPICS)
 const sizes = [[80, 24], [40, 24], [206, 44], [120, 15], [60, 12], [80, 13], [80, 12], [26, 14]]
 
 test('every page of every topic fits the terminal: no line wider, no page taller', () => {
+  const bad: string[] = []
   for (const [cols, rows] of sizes) for (const t of topics) {
     const first = helpPage(t === 'index' ? '' : t, cols, rows)
     const pages = Number((first.split('\n')[0].match(/\(\d+\/(\d+)\)/) || [0, 1])[1])
     for (let n = 1; n <= pages; n++) {
       const lines = helpPage(t === 'index' ? `${n}` : `${t} ${n}`, cols, rows).split('\n')
-      expect(lines.length <= Math.max(1, rows - RESERVE_ROWS)).toBe(true)
+      if (lines.length > Math.max(1, rows - RESERVE_ROWS)) bad.push(`${t} ${n} at ${cols}x${rows}: ${lines.length} lines`)
       lines[0] = 'claude-statusline: ' + lines[0] // the label Claude Code puts before a plugin's answer
-      for (const l of lines) expect([...l].length <= Math.max(20, cols - 6)).toBe(true)
+      for (const l of lines) if ([...l].length > Math.max(20, cols - 6)) bad.push(`${t} ${n} at ${cols}x${rows}: ${l}`)
     }
   }
+  expect(bad).toEqual([]) // one assertion: thousands of them outlast the 5 s limit on a busy machine
 })
 
 test('paging covers every line of a topic exactly once, in order', () => {

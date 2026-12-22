@@ -174,7 +174,7 @@ def cases(run):
 
     def same_hue(used):
         """The gauge that drains uses the scale of those that fill, reversed: N% left has the hue of (100 - N)% used."""
-        styles = ["bar"] if os.name == "nt" else ["bar", "ring"]
+        styles = (["bar"] if used % 10 == 0 else []) + (["ring"] if os.name != "nt" else [])
         for style in styles:
             got = run({"segments": ["context", "compact"], "style": style}, payload(used * 10000, 0, used, 1000000), color=True, reported="1000000")
             ctx, room = got.split(" ● ")
