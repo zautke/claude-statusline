@@ -20,6 +20,7 @@ if ($RESETS_TOGGLE_DEFAULT_KEY_CHORD_CTRL_X_THEN_R -cne 'ctrl+x r') { Fail 'defa
 if ((($RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8 | ForEach-Object { '0x{0:X}' -f $_ }) -join ' ') -cne '0xF0766 0xF0A9E 0xF0A9F 0xF0AA0 0xF0AA1 0xF0AA2 0xF0AA3 0xF0AA4 0xF0AA5') { Fail 'slice8 code points' }
 if ((($RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL | ForEach-Object { '0x{0:X}' -f $_ }) -join ' ') -cne '0x25CB 0x25D4 0x25D1 0x25D5 0x25CF') { Fail 'unicode ring code points' }
 if ($RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000 -ne 0xFF000 -or $RING_LAB5_ARC_BASE_CODE_POINT_U_FF080 -ne 0xFF080) { Fail 'lab5 bases' }
+if ($RING_COLOR_FONT_FAMILY -cne 'Statusline Rings Win' -or $RING_COLOR_FILL_BASE_CODE_POINT_U_FF100 -ne 0xFF100 -or $RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180 -ne 0xFF180) { Fail 'color ring' }
 # Nerd Font family names (PASS on the negatives = not matched).
 $nf = $WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP
 foreach ($ok in 'VictorMono Nerd Font Mono', 'FiraCode Nerd Font', 'Cascadia Code NF', 'JetBrainsMono NFM', 'CaskaydiaCove NFP', 'Cascadia Mono, Hack Nerd Font') { if ($ok -cnotmatch $nf) { Fail "nerd font not matched: $ok" } }

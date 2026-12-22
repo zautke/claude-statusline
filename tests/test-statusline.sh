@@ -412,6 +412,13 @@ o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"slice8"}}' 48 c
 [[ $o == *$'\033[38;2;212;161;3m'"$(u8 "${S8[4]}")"$'\033[0m'* ]] || { printf 'ring slice8 colour: %q\n' "$o" >&2; exit 1; }
 o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5","grey":90}}' 48 color)
 [[ $o == *$'\033[38;2;90;90;90m'"$(u8 $((0xFF030)))"$'\033[38;2;212;161;3m'"$(u8 $((0xFF0B0)))"$'\033[0m'* ]] || { printf 'ring lab5 colour: %q\n' "$o" >&2; exit 1; }
+# color: one glyph and a space, no colour codes of its own; the compact gauge drains (U+FF180 + part gone); NO_COLOR gets unicode.
+o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"color"}}' 48 color)
+[[ $o == *" $(u8 $((0xFF130)))  "* ]] || { printf 'ring color 48: %q\n' "$o" >&2; exit 1; }
+o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"color"}}' 48 '')
+[[ $o == 'ctx ◑ 96K/200K (48%)' ]] || { printf 'ring color NO_COLOR: [%s]\n' "$o" >&2; exit 1; }
+o=$(ring '{"segments":["compact"],"style":"ring","ring":{"mode":"color"}}' 0 color)
+[[ $o == *"$(u8 $((0xFF180)))  "* ]] || { printf 'ring color drain: %q\n' "$o" >&2; exit 1; }
 # auto: lab5, except in Windows Terminal (overhang takes the next cell's colour there), where it is unicode.
 o=$(ring '{"segments":["context"],"style":"ring"}' 48 ''); [[ $o == "ctx $lab 96K/200K (48%)" ]] || { printf 'ring auto: [%s]\n' "$o" >&2; exit 1; }
 o=$(ring '{"segments":["context"],"style":"ring"}' 48 '' WT_SESSION=x); [[ $o == 'ctx ◑ 96K/200K (48%)' ]] || { printf 'ring auto in WT: [%s]\n' "$o" >&2; exit 1; }

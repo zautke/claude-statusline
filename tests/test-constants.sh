@@ -24,6 +24,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 [[ ${RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8[*]} == '0xF0766 0xF0A9E 0xF0A9F 0xF0AA0 0xF0AA1 0xF0AA2 0xF0AA3 0xF0AA4 0xF0AA5' ]] || fail 'slice8 code points'
 [[ ${RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL[*]} == '0x25CB 0x25D4 0x25D1 0x25D5 0x25CF' ]] || fail 'unicode ring code points'
 ((RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000==0xFF000 && RING_LAB5_ARC_BASE_CODE_POINT_U_FF080==0xFF080)) || fail 'lab5 bases'
+[[ $RING_COLOR_FONT_FAMILY == 'Statusline Rings Win' ]] && ((RING_COLOR_FILL_BASE_CODE_POINT_U_FF100==0xFF100 && RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180==0xFF180)) || fail 'color ring'
 # Nerd Font family names (PASS on the negatives = not matched).
 nf=$WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP
 for ok in 'VictorMono Nerd Font Mono' 'FiraCode Nerd Font' 'Cascadia Code NF' 'JetBrainsMono NFM' 'CaskaydiaCove NFP' 'Cascadia Mono, Hack Nerd Font'; do

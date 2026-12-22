@@ -393,7 +393,14 @@ try {
     if (-not $o.Contains("$E[38;2;212;161;3m$(U $S8[4])$E[0m")) { Fail "ring slice8 colour: $($o -replace $E, '\e')" }
     $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5","grey":90}}' 48 @{ NO_COLOR = $null }
     if (-not $o.Contains("$E[38;2;90;90;90m$(U 0xFF030)$E[38;2;212;161;3m$(U 0xFF0B0)$E[0m")) { Fail "ring lab5 colour: $($o -replace $E, '\e')" }
-    # auto: outside Windows Terminal unicode; inside it slice8 only when the profile's font.face (or the defaults') names a Nerd Font.
+    # color: one glyph and a space, no colour codes of its own; the compact gauge drains (U+FF180 + part gone); NO_COLOR gets unicode.
+    $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"color"}}' 48 @{ NO_COLOR = $null }
+    if (-not $o.Contains(" $(U 0xFF130)  ")) { Fail "ring color 48: $($o -replace $E, '\e')" }
+    $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"color"}}' 48
+    if ($o -cne "ctx $(U $UC[2]) 96K/200K (48%)") { Fail "ring color NO_COLOR: [$o]" }
+    $o = Ring '{"segments":["compact"],"style":"ring","ring":{"mode":"color"}}' 0 @{ NO_COLOR = $null }
+    if (-not $o.Contains("$(U 0xFF180)  ")) { Fail "ring color drain: $($o -replace $E, '\e')" }
+    # auto: outside Windows Terminal unicode; inside it color when the font list names the colour font, else slice8 only when the profile's font.face (or the defaults') names a Nerd Font.
     $wtDir = Join-Path $Tmp 'wt'; New-Item -ItemType Directory -Force $wtDir | Out-Null
     $gid = '{574e775e-4f2a-5b96-ac1e-a2962a402336}'; $wt = @{ WT_SESSION = 'x'; WT_SETTINGS_DIR = $wtDir; WT_PROFILE_ID = $gid }
     function WtFace([string]$profileFont, [string]$defaultsFont) {
@@ -408,6 +415,8 @@ try {
         WtFace $c[0] $c[1]; $o = Ring $auto 48 $c[2]; $want = $c[3][[int][math]::Min($c[3].Count - 2, [math]::Floor((48 * ($c[3].Count - 1) + 50) / 100))]
         if ($o -cne "ctx $(U $want) 96K/200K (48%)") { Fail "ring auto profile='$($c[0])' defaults='$($c[1])' env=$($c[2].Keys -join ','): [$o]" }
     }
+    WtFace 'VictorMono Nerd Font Mono, Statusline Rings Win'; $o = Ring $auto 48 ($wt + @{ NO_COLOR = $null })
+    if (-not $o.Contains(" $(U 0xFF130)  ")) { Fail "ring auto with the colour font: $($o -replace $E, '\e')" }
     Remove-Item -LiteralPath (Join-Path $wtDir 'settings.json'); $o = Ring $auto 48 $wt
     if ($o -cne "ctx $(U $UC[2]) 96K/200K (48%)") { Fail "ring auto settings missing: [$o]" }
     [IO.File]::WriteAllText((Join-Path $wtDir 'settings.json'), '{not json'); $o = Ring $auto 48 $wt

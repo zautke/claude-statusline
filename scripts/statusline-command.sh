@@ -37,7 +37,7 @@ valid_config() {
     ((.widths//{})|to_entries|all(.value|type=="number" and floor==. and .>=1 and .<=128)) and
     ((.fit|if .==null then {} else . end)|type=="object") and
     ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 3 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
-    ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and ((.ring.mode|if .==null then "auto" else . end)|IN("auto","lab5","slice8","unicode")) and
+    ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and ((.ring.mode|if .==null then "auto" else . end)|IN("auto","color","lab5","slice8","unicode")) and
     ((.resets|if .==null then true else . end)|type=="boolean" or (type=="object" and (keys-["five_hour","seven_day"]|length==0) and all(.[];type=="boolean"))) and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
     ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_word","compact_no_count","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
     ((.fable.refresh_seconds//600)>=60) and ((.fable.max_stale_seconds//86400)>=60)
@@ -68,8 +68,9 @@ indicator_style=$(get_cfg '.style' '"bar"'); ring_grey=$(get_cfg '.ring.grey' '7
 # ring.mode slice8 (Nerd Font pie, 9 steps) and unicode (5 steps) are one cell in the heat colour. auto keeps lab5 except
 # in Windows Terminal, which gives a glyph's overhang the next cell's colour and splits the two-tone ring by column (kb
 # radial indicators laboratory ledger, E-W3); there auto is unicode.
+# color is lab5's ring as one colour glyph and a space, for Windows Terminal with the font Statusline Rings Win.
 # ponytail: no font detection on this side (the PowerShell twin reads the Windows Terminal profile's font.face); set
-# ring.mode to slice8 for a Nerd Font under WSL.
+# ring.mode to color or slice8 under WSL.
 ring_mode=$(get_cfg '.ring.mode' '"auto"')
 [[ $ring_mode == auto ]]&&{ if [[ -n ${WT_SESSION:-} ]]; then ring_mode=unicode; else ring_mode=lab5; fi; }
 min_bar_cells=$(get_cfg '.fit.min_bar_cells' '3')
@@ -188,6 +189,12 @@ bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the 
   BAR=; ((bars_off))&&return
   width=$((width*scale_num/scale_den)); ((width<1))&&width=1
   ((pct<0))&&pct=0; ((pct>100))&&pct=100
+  if [[ $indicator_style == ring && $ring_mode == color && -z ${NO_COLOR:-} ]]; then
+    # Both colours are in the font. A draining ring is indexed by the part gone. NO_COLOR gets the unicode ring below.
+    if [[ -n $heat ]]; then utf8_char $((RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180+100-pct)); else utf8_char $((RING_COLOR_FILL_BASE_CODE_POINT_U_FF100+pct)); fi
+    BAR="$CH "
+    return
+  fi
   if [[ $indicator_style == ring && $ring_mode != lab5 ]]; then
     # Nearest step, but only 0 % is empty and only 100 % is full.
     local n

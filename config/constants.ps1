@@ -79,6 +79,10 @@ $RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8 = @(0xF07
 $RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL = @(0x25CB, 0x25D4, 0x25D1, 0x25D5, 0x25CF)
 $RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000 = 0xFF000
 $RING_LAB5_ARC_BASE_CODE_POINT_U_FF080 = 0xFF080
+# color: Lab5's ring as one colour glyph for Windows Terminal, both colours in the font (lab/radial/mkwin.py).
+$RING_COLOR_FONT_FAMILY = 'Statusline Rings Win'
+$RING_COLOR_FILL_BASE_CODE_POINT_U_FF100 = 0xFF100
+$RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180 = 0xFF180
 
 # Windows Terminal font.face families that carry the Nerd Fonts glyphs: "<name> Nerd Font[ Mono| Propo]" or the short
 # "<name> NF", "<name> NFM", "<name> NFP". Used by ring.mode auto (statusline-command.ps1 only; kept in constants.sh for parity).
