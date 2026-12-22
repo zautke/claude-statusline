@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Added
+
+- Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires and narrows in five steps (`feat/compact-guard-and-label`)
+
 ## [3.7.2] - 2026-12-21
 
 ### Changed
