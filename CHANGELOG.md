@@ -7,10 +7,13 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.7] - 2026-12-22
+
 ### Fixed
 
 - The `compact` slot follows the session's live auto-compact state, which Claude Code reports, instead of only the settings files: `OFF` or the countdown is right after a change in `/config`, with managed settings and with `--settings` (`fix/compact-live-state`)
   - 233 · [25ed436](https://github.com/zautke/claude-statusline/commit/25ed436ce6e3d86c362927e6d767a2decb27937c) fix(compact): the slot follows the session's live auto-compact state
+  - 234 · [3621729](https://github.com/zautke/claude-statusline/commit/36217293dd7b61bcf1834dfbe41c0d92b08adfb5) docs(changelog): link the live auto-compact fix
 
 ## [3.7.6] - 2026-12-22
 
@@ -286,7 +289,8 @@ Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.6...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.7...HEAD
+[3.7.7]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.6...claude-statusline@3.7.7
 [3.7.6]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.5...claude-statusline@3.7.6
 [3.7.5]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.4...claude-statusline@3.7.5
 [3.7.4]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...claude-statusline@3.7.4
