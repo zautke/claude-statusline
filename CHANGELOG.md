@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Changed
+
+- The `compact` bar and ring drain with their number: full and green at 100% left, the used part grey, the remaining part turning from green to red as it shrinks (`fix/compact-gauge-drains`)
+
 ## [3.7.1] - 2026-12-21
 
 ### Changed
