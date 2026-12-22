@@ -10,25 +10,29 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ### Added
 
 - Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires and narrows in five steps (`feat/compact-guard-and-label`)
+  - 202 · [1453b63](https://github.com/zautke/claude-statusline/commit/1453b6308a2c4facf1420f505ff83d108acf86ce) docs(changelog): task bullet for feat/compact-guard-and-label
 
 ## [3.7.2] - 2026-12-21
 
-### Changed
+### Fixed
 
 - The `compact` bar and ring drain with their number: full and green at 100% left, the used part grey (clockwise from the top of the ring, from the right end of the bar), the remaining part turning from green to red as it shrinks (`fix/compact-gauge-drains`)
   - 196 · [1919a58](https://github.com/zautke/claude-statusline/commit/1919a58ed74f3ff9158cd411d16358addb71aa79) docs(changelog): task bullet for fix/compact-gauge-drains
   - 197 · [7cd7941](https://github.com/zautke/claude-statusline/commit/7cd79410d7f85b59dae6ff9af01aa9ce35bc072e) fix(statusline): compact bar and ring drain with their number
   - 199 · [ff42613](https://github.com/zautke/claude-statusline/commit/ff426133a04a90ac1f8e14dda9ad993bf1f59afe) fix(statusline): draining ring empties clockwise from the top
+  - 200 · [e15d59e](https://github.com/zautke/claude-statusline/commit/e15d59efeb2f05273ce35d58cb25094d2552858c) docs(changelog): ring direction in 3.7.2
 
 ## [3.7.1] - 2026-12-21
 
-### Changed
+### Fixed
 
 - The `compact` slot counts down: its number is the percentage left until auto-compact fires, the same figure as Claude Code's own indicator; the bar, ring and colour still fill and redden towards compaction (`fix/compact-percent-left`)
   - 192 · [fc47289](https://github.com/zautke/claude-statusline/commit/fc47289b41d350307c1d5c85e93d2c9410b7b968) docs(changelog): task bullet for fix/compact-percent-left
   - 193 · [35e6cca](https://github.com/zautke/claude-statusline/commit/35e6cca82b100899af9196bd2c49cd7e0f2a07cb) fix(statusline): compact slot counts down to auto-compact
 
 ## [3.7.0] - 2026-12-21
+
+Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20), [12-hour reset clock and usage band](#362---2026-12-20), [PowerShell render time limit](#363---2026-12-20), [ctx percentage base](#364---2026-12-21), and the `compact` slot below.
 
 ### Added
 
@@ -37,7 +41,9 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 184 · [30be205](https://github.com/zautke/claude-statusline/commit/30be2050356d786d728f0b161edc558f7f37deb1) feat(statusline): compact slot shows usage up to auto-compact
   - 185 · [6b5b3d7](https://github.com/zautke/claude-statusline/commit/6b5b3d71bee57c99298ff279731a6c4f2eb98321) docs(statusline): document the compact slot and run its tests in CI
   - 187 · [5678312](https://github.com/zautke/claude-statusline/commit/5678312b8c7b0dfff63e361eb2150e365c8cde9a) fix(statusline): cap the inferred compact window at the context size
+  - 188 · [e0a6ac7](https://github.com/zautke/claude-statusline/commit/e0a6ac7494beb7b0f9f0b3899bd4e45488fbbfdb) docs(changelog): log the compact window cap under 3.7.0
   - 189 · [6b5a5e8](https://github.com/zautke/claude-statusline/commit/6b5a5e8b389089031ffdda56d4805b58ba361502) fix(statusline): count output tokens when the input rounds to 0%
+  - 190 · [6e147b8](https://github.com/zautke/claude-statusline/commit/6e147b82ea154671f2c972dde22ed4f2ec048f30) docs(changelog): log the output token fix under 3.7.0
 
 ## [3.6.4] - 2026-12-21
 
