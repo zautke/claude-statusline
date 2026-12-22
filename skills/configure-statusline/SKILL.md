@@ -21,11 +21,12 @@ Operate on the active profile only: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. Prese
 
 Edit `statusline.json` atomically. Start from `statusline.example.json` when absent. Apply only requested fields.
 
-- `segments`: unique ordered subset of `model`, `profile`, `cwd`, `context`, `disk`, `tmp`, `five_hour`, `seven_day`, `fable`. Omission hides a segment.
+- `segments`: unique ordered subset of `model`, `profile`, `cwd`, `context`, `compact`, `disk`, `tmp`, `five_hour`, `seven_day`, `fable`. Omission hides a segment.
 - `labels`: string labels keyed by segment.
 - `widths`: integer indicator lengths from 1 through 128.
 - `fit`: `rows` (1 or 2, default 1), `reserve` cells (0 through 200) held back from the `COLUMNS` budget, `min_bar_cells` (1 through 128), `ladder` (ordered subset of the exclusion steps below). Fit order at every render with `rows: 1`: full bars; bars shrink uniformly down to the floor; bars drop and percentages take the bar heat colour; ladder steps apply one at a time until the line fits; then the floor. With `rows: 2` a second aligned row (labels and bars above, values below) is tried before any shrinking, and the ladder first runs with bars kept at the largest size that fits before bars drop. Rows are space-padded to the budget once any fitting engages.
-- Ladder steps, default order: `resets`, `disk_label`, `ctx_int`, `no_parens`, `disk_int`, `ctx_no_total`, `no_free`, `fable_short`, `disk_value`, `ctx_no_used`, `fable_label`, `fable_segment`, `seven_label`, `five_label`, `ctx_label`, `seven_segment`, `five_segment`. Unknown names reject the config.
+- Ladder steps, default order: `resets`, `disk_label`, `compact_short`, `ctx_int`, `no_parens`, `disk_int`, `ctx_no_total`, `no_free`, `fable_short`, `disk_value`, `ctx_no_used`, `fable_label`, `fable_segment`, `seven_label`, `five_label`, `ctx_label`, `compact_label`, `compact_segment`, `seven_segment`, `five_segment`. Unknown names reject the config.
+- `displayCompactionWhenAutoIsOff`: boolean, default `true`. The `compact` segment (context used before auto-compact fires) reads `(OFF)` while Claude Code's auto-compact is off; `false` hides it then. It never affects the segment while auto-compact is on, and it does not turn auto-compact itself on or off.
 - Percentages always take the gradient colour of their bar tip. `thresholds` and `colors` from older configs are ignored; remove them when touching the file.
 - `fable`: model display name, refresh interval of at least 60 seconds, and maximum stale interval of at least 60 seconds.
 - `resets`: boolean, default `true`. Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
