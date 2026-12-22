@@ -44,7 +44,7 @@ It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a u
 - **Live subscription limits.** The 5-hour and 7-day usage windows come from Claude Code's own `rate_limits` data, each with its reset time as a clock time or a countdown.
 - **Weekly Fable usage.** The model-scoped Fable allowance, which Claude Code does not pass to status lines, is fetched in the background and cached for the whole machine.
 - **Usage guard.** Before 5-hour usage runs out, it pauses tool calls in every agent loop and resumes only when you clearly ask it to. A small model reads your prompt to decide.
-- **One-click toggles.** Click the `5h N%` or `7d N%` button in the band above the prompt, Ctrl/Cmd+click the percentage in the status line, press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
+- **One-click toggles.** Click the `5h N%` or `7d N%` button in the band above the prompt: a plain click, no Ctrl or Cmd. Or press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
 - **Colour that carries meaning.** Bars run a green-to-red heat gradient cell by cell. When the bars are dropped, the percentages take the colour of the bar's tip, so the warning stays visible.
 - **Two-row layout.** Optionally, labels and bars go on one row and values on the row below, aligned in columns, so the bars stay visible in narrower panes.
 - **Ring style (experimental).** Two-cell radial gauges instead of bars. They are dropped last.
@@ -205,7 +205,9 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `segments` | all ten | Which segments to show, in order. Each name at most once |
 | `labels` | `ctx`, `compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
-| `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
+| `style` | `"bar"` | `"bar"` or `"ring"` |
+| `ring.mode` | `"auto"` | `"color"`: the two-cell ring with a grey track in Windows Terminal, needs `lab/radial/fonts/StatuslineRingsWin.ttf` installed and `Statusline Rings Win` added to the profile's `font.face` list, e.g. `"VictorMono Nerd Font Mono, Statusline Rings Win"`. `"slice8"`: Nerd Font pie, one cell, 9 steps. `"unicode"`: `○◔◑◕●`, any font. `"lab5"`: two-cell ring with a grey track, needs the font in `lab/radial/`; use `color` in Windows Terminal. `"auto"`: in Windows Terminal `color` when the profile lists its font, else `slice8` with a Nerd Font; otherwise `unicode` on Windows and `lab5` elsewhere |
+| `ring.grey` | `76` | Grey of the `lab5` track, 0–255; `color` has 76 built into its font |
 | `resets` | `true` | Show reset times on the 5h and 7d slots; per slot: `{"five_hour": true, "seven_day": false}` |
 | `resets_format` | `"clock"` | `"clock"` (`10:40p`, `F20\|2:00p`) or `"countdown"` (`2h13m`, `4d6h`) |
 | `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |
@@ -249,8 +251,8 @@ The two slots are independent: `"resets": {"five_hour": true, "seven_day": false
 |---|---|---|
 | `/statusline-resets [5h\|7d] [toggle\|on\|off]`, or `clock`, `countdown`, `status` | One slot, or both without `5h`/`7d`. Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
 | `ctrl+x r` | Same as `/statusline-resets toggle`: hides both if either shows, else shows both | Claude Code 2.1.345 or later |
-| Click `5h N%` or `7d N%` in the band above the prompt | Turns that slot's time on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns that slot's time on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
+| Click `5h N%` or `7d N%` in the band above the prompt | Turns that slot's time on or off. Just click, no Ctrl or Cmd (outside fullscreen rendering: Enter on a focused button) | Claude Code 2.1.345 or later |
+| The underlined `N%` in the 5h or 7d slot itself | Same. This one is a link, and Claude Code opens links only with Ctrl (Cmd on macOS) held | A terminal with hyperlink support (OSC 8) and the registered handler |
 
 The click handler the installer registers depends on the OS:
 
@@ -348,7 +350,7 @@ Uninstall removes only what the installer added: the key binding, the click hand
 | Claude Code | 2.1.345 or later for the usage guard, `/statusline-help` and `/statusline-resets`. The status line alone works on earlier versions; re-fitting on resize needs 2.1.326 or later, and the `compact` segment 2.1.336 or later |
 | macOS / Linux | `bash` (3.2 or later, so the stock macOS Bash works) and `jq`. The Fable segment also needs `curl` |
 | Windows | PowerShell 7 (`pwsh`) |
-| Fonts | Any monospace font with block elements. The experimental ring style needs the ring font in `lab/radial/` |
+| Fonts | Any monospace font with block elements. The ring style needs a Nerd Font for `slice8` or a font from `lab/radial/fonts/`: Lab5 for `lab5`, Win for `color` |
 
 ## Development
 

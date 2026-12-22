@@ -64,8 +64,8 @@ SYNOPSIS
   /statusline-resets [5h|7d] [toggle|on|off]
   /statusline-resets clock|countdown|status
   ctrl+x r      same as toggle; bound by the installer
-  band          click 5h N% or 7d N% above the prompt: plain click in fullscreen, toggles that slot
-  click         Ctrl/Cmd+click on the N% inside the 5h or 7d parentheses toggles that slot
+  click         just click 5h N% or 7d N% above the prompt (no Ctrl or Cmd): toggles that slot
+  link          the N% in the status line is a link; Claude Code opens links only with Ctrl/Cmd held
 FORMATS
   clock      5h 10:13p; 7d F20|2:00p (day code, day of month, 12-hour time with a or p, local time). Day codes M T W R F Sa Su (R is Thursday).
   countdown  2h13m, 42m, 4d6h. Sets statusLine.refreshInterval to 60 when the status line is ours and none is set.
