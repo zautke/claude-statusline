@@ -18,6 +18,9 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 205 · [8e0fcc5](https://github.com/zautke/claude-statusline/commit/8e0fcc5614c1b75c7754f127494c39187327409f) feat(statusline): compact label names the token count where auto-compact fires
   - 207 · [3f81102](https://github.com/zautke/claude-statusline/commit/3f81102e1049b9ea7a5664c0014df3a29b049009) test(statusline): the compact gauge shares the hue scale of the others, reversed
   - 208 · [fa20f58](https://github.com/zautke/claude-statusline/commit/fa20f581d8f94638221cd352c5811230c3423cb8) fix(guard): resume check judges the wish to go on, not its form; overlapping calls wait
+  - 209 · [2138091](https://github.com/zautke/claude-statusline/commit/21380918106f77e32de0f641d07d1562d1aa8675) docs(changelog): resume check and hue test in 3.7.3
+  - 210 · [5a8465d](https://github.com/zautke/claude-statusline/commit/5a8465d43a6451be1a28794b96a23fb551682d2a) test: help pages in one assertion, fewer hue renders
+  - 211 · [31dea8a](https://github.com/zautke/claude-statusline/commit/31dea8a9f0b39fb277b35344bf85f0b57381ea6a) fix(guard): a failed context reading is taken again at the next call
 
 ### Removed
 
