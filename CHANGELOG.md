@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Added
+
+- Status dot after the last segment: grey at rest, red from the moment a mutating action fires (reset-time click, command or key chord, terminal resize) until it completes, then green for `indicator.done_seconds` (default 3); it stands 10 cells apart, gives that gap up as the line gets tight and is never dropped (`feat/status-indicator`)
+
 ## [3.7.7] - 2026-12-22
 
 ### Fixed
