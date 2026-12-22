@@ -164,8 +164,9 @@ heat_rgb() { local pos=$1 p2; if ((pos<=50)); then r=$((40+180*pos/50)) g=$((170
 pct_text() { local p=${2:-$1} r g b; heat_rgb "$1"; if [[ -n ${NO_COLOR:-} ]]; then PCT="$p%"; else printf -v PCT '\033[38;2;%d;%d;%dm%d%%%s' "$r" "$g" "$b" "$p" "$reset"; fi; }
 # Fit state: bars_off=1 drops every bar; scale_num/scale_den shrink configured widths uniformly.
 bars_off=0 scale_num=1 scale_den=1
+# $3, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
 bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the fit loop.
-  local pct=$1 width=$2 full i pos r g b cell
+  local pct=$1 width=$2 heat=${3:-} full i pos r g b cell
   BAR=; ((bars_off))&&return
   width=$((width*scale_num/scale_den)); ((width<1))&&width=1
   ((pct<0))&&pct=0; ((pct>100))&&pct=100
@@ -175,14 +176,14 @@ bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the 
     printf -v h3 '%02X' $((0x80+pct/64)); printf -v h4 '%02X' $((0x80+pct%64)); printf -v rem "\\xF3\\xBF\\x$h3\\x$h4"
     printf -v h3 '%02X' $((0x80+(128+pct)/64)); printf -v h4 '%02X' $((0x80+(128+pct)%64)); printf -v arc "\\xF3\\xBF\\x$h3\\x$h4"
     if [[ -n ${NO_COLOR:-} ]]; then BAR=$rem$arc; return; fi
-    heat_rgb "$pct"; printf -v BAR '\033[38;2;%d;%d;%dm%s\033[38;2;%d;%d;%dm%s%s' "$ring_grey" "$ring_grey" "$ring_grey" "$rem" "$r" "$g" "$b" "$arc" "$reset"
+    heat_rgb "${heat:-$pct}"; printf -v BAR '\033[38;2;%d;%d;%dm%s\033[38;2;%d;%d;%dm%s%s' "$ring_grey" "$ring_grey" "$ring_grey" "$rem" "$r" "$g" "$b" "$arc" "$reset"
     return
   fi
   # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
   full=$(((pct*width+50)/100)); ((pct>0&&full==0))&&full=1
   BAR='['
   for ((i=0;i<full;i++)); do
-    pos=$((i*100/width)); heat_rgb "$pos"
+    pos=${heat:-$((i*100/width))}; heat_rgb "$pos"
     if [[ -n ${NO_COLOR:-} ]]; then BAR+='█'; else printf -v cell '\033[38;2;%d;%d;%dm█' "$r" "$g" "$b"; BAR+=$cell; fi
   done
   ((full<width))&&BAR+=$empty_color; for ((i=full;i<width;i++)); do BAR+='░'; done; BAR+="$reset]"
@@ -239,8 +240,8 @@ ctx_pct=; ctx_used1= ctx_used0= ctx_total1= ctx_total0=
 # The percentage is total_input_tokens of context_window_size, rounded half up, so it shares the printed total. Claude Code's
 # used_percentage is measured against the auto-compact window since 2.1.336 (88% beside 352.9K/1M); it only gates the segment.
 if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(((in_tok*200+ctx)/(2*ctx))); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
-# ---- compact slot: percentage left until auto-compact fires. compact_pct is the share used: it drives the bar and the
-# colour, which fill and redden towards compaction; the number printed is 100 minus it, as Claude Code counts. ----
+# ---- compact slot: percentage left until auto-compact fires. compact_pct is the share used and sets the colour; the bar
+# and the number show 100 minus it, as Claude Code counts: full and green, then shrinking and reddening. ----
 # Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
 # autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
 env_on() { case ${1:-} in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) return 0;; esac; return 1; }
@@ -341,7 +342,7 @@ build() {
         if [[ $F == *" compact_label "* ]]; then ((compact_on))||continue
         elif [[ $F == *" compact_short "* && ${#L_compact} -gt 3 ]]; then top="${label_color}cpt$reset"; else top="$label_color$L_compact$reset"; fi
         if ((!compact_on)); then paren "${value_color}OFF$reset"; bot=$P
-        elif [[ -n $compact_pct ]]; then bar "$compact_pct" "$W_compact"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$compact_pct" "" $((100-compact_pct)); bot=$P
+        elif [[ -n $compact_pct ]]; then bar $((100-compact_pct)) "$W_compact" "$compact_pct"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$compact_pct" "" $((100-compact_pct)); bot=$P
         else bar 0 "$W_compact"; top+=${BAR:+${top:+ }$BAR}; fi ;;
       disk|tmp)
         if [[ $s == disk ]]; then pct=$disk_pct free1=$disk_free1 free0=$disk_free0 L=$L_disk W=$W_disk; else pct=$tmp_pct free1=$tmp_free1 free0=$tmp_free0 L=$L_tmp W=$W_tmp; fi

@@ -243,19 +243,15 @@ function Format-Bytes([long]$b) {
     return "${b}B"
 }
 
-# Get-Bar — when -Inverted is 1, per-cell gradient is reversed (left=red, right=green).
-function Get-Bar([int]$pct, [int]$width = 20, [int]$inverted = 0) {
+# $heat, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
+function Get-Bar([int]$pct, [int]$width = 20, [int]$heat = -1) {
     $pct = [math]::Max(0, [math]::Min(100, $pct))
     # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
     $full = [int][math]::Floor(($pct * $width + 50) / 100)
     if ($pct -gt 0 -and $full -eq 0) { $full = 1 }
     $out = "["
     for ($i = 0; $i -lt $full; $i++) {
-        if ($inverted -eq 1) {
-            $pos = 100 - [int][math]::Floor($i * 100 / $width)
-        } else {
-            $pos = [int][math]::Floor($i * 100 / $width)
-        }
+        $pos = if ($heat -ge 0) { $heat } else { [int][math]::Floor($i * 100 / $width) }
         $out += "$(Get-CellColor $pos)█"
     }
     if ($full -lt $width) {
@@ -272,9 +268,9 @@ function Get-Sep { return "${C_SEP} ● ${R}" }
 $script:barsOff = $false
 $script:scaleNum = 1
 $script:scaleDen = 1
-function Get-FitBar([int]$pct, [int]$width) {
+function Get-FitBar([int]$pct, [int]$width, [int]$heat = -1) {
     if ($script:barsOff) { return '' }
-    return Get-Bar $pct ([math]::Max(1, [int][math]::Floor($width * $script:scaleNum / $script:scaleDen)))
+    return Get-Bar $pct ([math]::Max(1, [int][math]::Floor($width * $script:scaleNum / $script:scaleDen))) $heat
 }
 # Display cells of a rendered row: strip SGR, count chars (all glyphs used are single-width BMP).
 # Wide (2-cell) code points: East Asian Wide/Fullwidth blocks and emoji presentation ranges; everything else is 1 cell.
@@ -332,8 +328,8 @@ if ($null -ne $usedPct -and $ctxSize -gt 0) {
     $ctxUsed1 = Format-Tokens $totalIn 1; $ctxUsed0 = Format-Tokens $totalIn 0
     $ctxTotal1 = Format-Tokens $ctxSize 1; $ctxTotal0 = Format-Tokens $ctxSize 0
 }
-# ---- compact slot: percentage left until auto-compact fires. $compactPct is the share used: it drives the bar and the
-# colour, which fill and redden towards compaction; the number printed is 100 minus it, as Claude Code counts. ----
+# ---- compact slot: percentage left until auto-compact fires. $compactPct is the share used and sets the colour; the bar
+# and the number show 100 minus it, as Claude Code counts: full and green, then shrinking and reddening. ----
 # Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
 # autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
 $compactOn = $true; $compactPct = $null
@@ -456,7 +452,7 @@ function Build {
                 if ($F['compact_segment'] -or ($F['compact_label'] -and -not $compactOn)) { continue }
                 if (-not $F['compact_label']) { $top = "${C_LABEL}$($F['compact_short'] -and $L['compact'].Length -gt 3 ? 'cpt' : $L['compact'])${R}" }
                 if (-not $compactOn) { $bot = Get-Paren "${C_VAL}OFF${R}" }
-                elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar $compactPct $Wd['compact']); $bot = Get-Paren (Format-PctText $compactPct (100 - $compactPct)) }
+                elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar (100 - $compactPct) $Wd['compact'] $compactPct); $bot = Get-Paren (Format-PctText $compactPct (100 - $compactPct)) }
                 else { $top = Add-Bar $top (Get-FitBar 0 $Wd['compact']) }
             }
             { $_ -in 'disk', 'tmp' } {

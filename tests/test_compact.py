@@ -92,9 +92,9 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("compact [██░░░░░░░░░░] (80%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("compact [███░░░░░░░░░] (79%)", data=payload(2999, 32000, 1))
-    on, off = "compact [████░░░░░░░░] (69%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("compact [██████████░░] (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("compact [█████████░░░] (79%)", data=payload(2999, 32000, 1))
+    on, off = "compact [████████░░░░] (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
     yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
@@ -137,14 +137,27 @@ def cases(run):
 
     def colours():
         got = run(only, color=True)
-        assert "\x1b[38;5;240mcompact\x1b[0m [\x1b[38;2;40;170;60m█" in got and "(\x1b[38;2;151;164;23m69%" in got, repr(got)
+        # What is left is one colour, the number's; the used part keeps the grey track.
+        assert "\x1b[38;5;240mcompact\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
+        assert "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
 
     def ends(tokens, pct, want):
         got = run(only, payload(*tokens, pct), color=True)
         assert want in got, f"want {want!r} in {got!r}"
     yield "100% left is full green", lambda: ends((0, 0), 0, "\x1b[38;2;40;170;60m100%")
+    yield "100% left fills the bar with green", lambda: ends((0, 0), 0, "[" + "\x1b[38;2;40;170;60m█" * 12 + "\x1b[0m]")
     yield "0% left is full red", lambda: ends((190000, 0), 95, "\x1b[38;2;180;0;0m0%")
+    yield "0% left empties the bar", lambda: ends((190000, 0), 95, "[\x1b[38;5;59m" + "░" * 12 + "\x1b[0m]")
+
+    def ring(tokens, pct, left, rgb):
+        """Ring glyphs: U+FF000+n is the grey remainder of an n% arc, U+FF080+n the arc itself."""
+        got = run({**only, "style": "ring"}, payload(*tokens, pct), color=True)
+        assert f"{chr(0xFF000 + left)}\x1b[38;2;{rgb}m{chr(0xFF080 + left)}" in got, repr(got)
+    if os.name != "nt":  # the PowerShell renderer has no rings
+        yield "ring at 100% left is all green", lambda: ring((0, 0), 0, 100, "40;170;60")
+        yield "ring at 69% left", lambda: ring((50400, 700), 25, 69, "151;164;23")
+        yield "ring at 0% left has no arc", lambda: ring((190000, 0), 95, 0, "180;0;0")
 
     def step(name, want, **kw):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
