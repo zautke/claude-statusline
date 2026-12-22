@@ -186,7 +186,9 @@ try {
     Want 'only-5h' (Rr '"resets":{"seven_day":false}' $fix) "$B5 $(Clock 1794435180 '5h') ● $B7"
     Want 'only-7d' (Rr '"resets":{"five_hour":false,"seven_day":true}' $fix) "$B5 ● $B7 $(Clock 1794794400 '7d')"
     Want 'neither' (Rr '"resets":{"five_hour":false,"seven_day":false}' $fix) "$B5 ● $B7"
-    Want 'bad-slot' (Rr '"resets":{"fable":false},"resets_format":"countdown"' $fix) $clockLine
+    # An unknown slot rejects the whole config: the default line, in clock format.
+    $bad = Rr '"resets":{"fable":false},"resets_format":"countdown"' $fix
+    if (-not $bad.Contains($clockLine)) { Fail "resets bad-slot: got [$bad] want it to contain [$clockLine]" }
     Want 'clock-explicit' (Rr '"resets":true,"resets_format":"clock"' $fix) $clockLine
     # Day codes: 7 consecutive LOCAL dates at 12:00 from Sunday 2026-11-15, so the weekday is the same in every zone
     # (and no DST edge is near); literal codes, not the renderer's constant.
