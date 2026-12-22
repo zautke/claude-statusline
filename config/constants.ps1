@@ -70,3 +70,16 @@ $CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HY
 # 2026-12-21 on Claude Code 2.1.354 at 100K, 120K and 200K windows against its own "N% until auto-compact".
 $COMPACT_RESERVE_TOKENS = 20000
 $COMPACT_MARGIN_TOKENS = 13000
+
+# Ring indicators (style "ring", ring.mode). slice8: Nerd Fonts v3 md-circle_outline (0 %) then md-circle_slice_1..8, one
+# cell each, needs a Nerd Font. unicode: circle, quarter, half, three quarters, full (U+25CB U+25D4 U+25D1 U+25D5 U+25CF),
+# one cell each, in Cascadia Mono. lab5: remainder at base + p (grey) then arc at base + p (heat colour), two cells, needs
+# the laboratory font Statusline Rings Lab5.
+$RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8 = @(0xF0766, 0xF0A9E, 0xF0A9F, 0xF0AA0, 0xF0AA1, 0xF0AA2, 0xF0AA3, 0xF0AA4, 0xF0AA5)
+$RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL = @(0x25CB, 0x25D4, 0x25D1, 0x25D5, 0x25CF)
+$RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000 = 0xFF000
+$RING_LAB5_ARC_BASE_CODE_POINT_U_FF080 = 0xFF080
+
+# Windows Terminal font.face families that carry the Nerd Fonts glyphs: "<name> Nerd Font[ Mono| Propo]" or the short
+# "<name> NF", "<name> NFM", "<name> NFP". Used by ring.mode auto (statusline-command.ps1 only; kept in constants.sh for parity).
+$WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP = '(Nerd Font|(^|[^A-Za-z0-9])NF[MP]?([^A-Za-z0-9]|$))'

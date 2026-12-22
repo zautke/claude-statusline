@@ -205,7 +205,9 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `segments` | all ten | Which segments to show, in order. Each name at most once |
 | `labels` | `ctx`, `compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
-| `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
+| `style` | `"bar"` | `"bar"` or `"ring"` |
+| `ring.mode` | `"auto"` | `"slice8"`: Nerd Font pie, one cell, 9 steps. `"unicode"`: `○◔◑◕●`, any font. `"lab5"`: two-cell ring with a grey track, needs the font in `lab/radial/`; Windows Terminal colours it wrongly. `"auto"`: `slice8` in Windows Terminal with a Nerd Font, otherwise `unicode` on Windows and `lab5` elsewhere |
+| `ring.grey` | `76` | Grey of the `lab5` track, 0–255 |
 | `resets` | `true` | Show reset times on the 5h and 7d slots; per slot: `{"five_hour": true, "seven_day": false}` |
 | `resets_format` | `"clock"` | `"clock"` (`10:40p`, `F20\|2:00p`) or `"countdown"` (`2h13m`, `4d6h`) |
 | `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |
@@ -348,7 +350,7 @@ Uninstall removes only what the installer added: the key binding, the click hand
 | Claude Code | 2.1.345 or later for the usage guard, `/statusline-help` and `/statusline-resets`. The status line alone works on earlier versions; re-fitting on resize needs 2.1.326 or later, and the `compact` segment 2.1.336 or later |
 | macOS / Linux | `bash` (3.2 or later, so the stock macOS Bash works) and `jq`. The Fable segment also needs `curl` |
 | Windows | PowerShell 7 (`pwsh`) |
-| Fonts | Any monospace font with block elements. The experimental ring style needs the ring font in `lab/radial/` |
+| Fonts | Any monospace font with block elements. The ring style needs a Nerd Font for `slice8` or the font in `lab/radial/` for `lab5` |
 
 ## Development
 

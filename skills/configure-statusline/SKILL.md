@@ -33,6 +33,14 @@ Edit `statusline.json` atomically. Start from `statusline.example.json` when abs
 - `fable`: model display name, refresh interval of at least 60 seconds, and maximum stale interval of at least 60 seconds.
 - `resets`: boolean, default `true`, or one boolean per slot, `{"five_hour": true, "seven_day": false}` (a missing key means shown). Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
 - `resets_format`: `clock` (default) or `countdown`, case-sensitive. Any other value rejects the config.
+- `style`: `bar` (default) or `ring`, case-sensitive. `ring` draws every indicator as a fixed-width ring glyph in the heat colour instead of a bar. Rings never shrink: the fit walks the whole ladder with rings on before it drops them.
+- `ring`: object with `mode` and `grey`; any other value of either rejects the config.
+  - `mode` `slice8`: Nerd Fonts pie (`md-circle_slice_1..8`, empty circle at 0 %), 9 steps, 1 cell. Needs a Nerd Font v3 in the terminal, e.g. `VictorMono Nerd Font Mono` or `Cascadia Code NF`; without one each ring shows as a replacement box.
+  - `mode` `unicode`: `○◔◑◕●`, 5 steps, 1 cell, works with ordinary fonts such as Cascadia Mono.
+  - `mode` `lab5`: 101-step ring with a grey track, 2 cells. Needs the laboratory font `Statusline Rings Lab5` (`lab/radial/fonts/StatuslineRingsLab5.ttf`) installed and listed in the terminal's font list. Windows Terminal colours it wrongly (left half grey, right half heat colour, at every percentage), so do not pick it there.
+  - `mode` `auto` (default): on Windows, inside Windows Terminal `slice8` when the profile's `font.face` (or the profile defaults') names a Nerd Font, otherwise `unicode`; outside Windows Terminal `unicode`. On macOS and Linux `lab5`, or `unicode` inside Windows Terminal (WSL).
+  - `grey`: integer 0 through 255, default 76, the grey of `lab5`'s empty track.
+  - In `slice8` and `unicode` only 0 % shows the empty glyph and only 100 % the full one.
 
 Report an exact validation error before changing invalid input. Keep existing values not mentioned by user.
 

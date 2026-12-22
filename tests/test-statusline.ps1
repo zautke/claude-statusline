@@ -45,8 +45,12 @@ function Render([int]$cols) { Invoke-Renderer -extraEnv @{ COLUMNS = $cols } }
 # Strip SGR and OSC 8 hyperlink sequences: what the terminal actually draws.
 function Strip([string]$s) { ($s -replace "$([char]27)\[[0-9;]*m", '') -replace $ANSI_OSC8_HYPERLINK_SEQUENCE_ESC_RIGHT_BRACKET_8_PARAMS_URI_TERMINATED_BY_ST_OR_BEL, '' }
 function Get-Cells([string]$s) {
-    $n = 0
-    foreach ($ch in (Strip $s).ToCharArray()) { $cp = [int]$ch; $n += (($cp -ge 0x2E80 -and $cp -le 0xA4CF) -or ($cp -ge 0xAC00 -and $cp -le 0xD7A3) -or ($cp -ge 0xFF00 -and $cp -le 0xFF60)) ? 2 : 1 }
+    # Code points, not UTF-16 units: a supplementary-plane ring glyph is one surrogate pair and one cell.
+    $n = 0; $p = Strip $s
+    for ($i = 0; $i -lt $p.Length; $i++) {
+        $cp = [char]::ConvertToUtf32($p, $i); if ($cp -gt 0xFFFF) { $i++ }
+        $n += (($cp -ge 0x2E80 -and $cp -le 0xA4CF) -or ($cp -ge 0xAC00 -and $cp -le 0xD7A3) -or ($cp -ge 0xFF00 -and $cp -le 0xFF60)) ? 2 : 1
+    }
     return $n
 }
 function Get-Rows([string]$s) { @($s -split "`n") }
@@ -364,6 +368,67 @@ try {
     LCfg $lhome ('{' + $cd + ',"segments":["five_hour","seven_day"],"fit":{"rows":1,"ladder":["five_segment"]}}')
     $l5 = Lr $lhome 10
     if ($l5.Contains('bsl-5h') -or $l5 -notmatch ('7d.*' + [regex]::Escape("($O7") + '.*' + [regex]::Escape("30%$E[0m$C)")) -or (NLinks $l5) -ne 1 -or ([regex]::Matches($l5, [regex]::Escape($C))).Count -ne 1) { Fail "link five_segment: $($l5 -replace [char]27, '\e')" }
+
+    # ---- ring indicators: style "ring", ring.mode slice8 | unicode | lab5 | auto ----
+    # Windows Terminal variables are cleared unless a case sets them: the suite may itself run inside Windows Terminal.
+    function Ring([string]$cfgJson, [int]$ctx, [hashtable]$envx = @{}) {
+        Set-Config $cfgJson
+        $pl = '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":' + $ctx + ',"total_input_tokens":' + ($ctx * 2000) + ',"context_window_size":200000}}'
+        $e = @{ COLUMNS = 400; WT_SESSION = $null; WT_SETTINGS_DIR = $null; WT_PROFILE_ID = $null }; foreach ($k in $envx.Keys) { $e[$k] = $envx[$k] }
+        Invoke-Renderer -stdin $pl -extraEnv $e
+    }
+    function U([int]$cp) { [char]::ConvertFromUtf32($cp) }
+    $S8 = $RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8; $UC = $RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL
+    # Nearest step, but only 0 % is empty and only 100 % is full.
+    foreach ($c in @(@('slice8', 0, $S8[0]), @('slice8', 1, $S8[1]), @('slice8', 25, $S8[2]), @('slice8', 48, $S8[4]), @('slice8', 99, $S8[7]), @('slice8', 100, $S8[8]),
+                     @('unicode', 0, $UC[0]), @('unicode', 1, $UC[1]), @('unicode', 50, $UC[2]), @('unicode', 99, $UC[3]), @('unicode', 100, $UC[4]))) {
+        $o = Ring ('{"segments":["context"],"style":"ring","ring":{"mode":"' + $c[0] + '"}}') $c[1]
+        if ($o -cne "ctx $(U $c[2]) $($c[1] ? "$($c[1] * 2)K" : '0')/200K ($($c[1])%)") { Fail "ring $($c[0]) $($c[1]): [$o]" }
+    }
+    $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5"}}' 48
+    if ($o -cne "ctx $(U 0xFF030)$(U 0xFF0B0) 96K/200K (48%)") { Fail "ring lab5 48: [$o]" }
+    # Colour: one heat SGR per one-cell ring; lab5 is grey remainder then heat arc. heat(48) = 212;161;3.
+    $E = [char]27
+    $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"slice8"}}' 48 @{ NO_COLOR = $null }
+    if (-not $o.Contains("$E[38;2;212;161;3m$(U $S8[4])$E[0m")) { Fail "ring slice8 colour: $($o -replace $E, '\e')" }
+    $o = Ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5","grey":90}}' 48 @{ NO_COLOR = $null }
+    if (-not $o.Contains("$E[38;2;90;90;90m$(U 0xFF030)$E[38;2;212;161;3m$(U 0xFF0B0)$E[0m")) { Fail "ring lab5 colour: $($o -replace $E, '\e')" }
+    # auto: outside Windows Terminal unicode; inside it slice8 only when the profile's font.face (or the defaults') names a Nerd Font.
+    $wtDir = Join-Path $Tmp 'wt'; New-Item -ItemType Directory -Force $wtDir | Out-Null
+    $gid = '{574e775e-4f2a-5b96-ac1e-a2962a402336}'; $wt = @{ WT_SESSION = 'x'; WT_SETTINGS_DIR = $wtDir; WT_PROFILE_ID = $gid }
+    function WtFace([string]$profileFont, [string]$defaultsFont) {
+        $p = '{"guid":"' + $gid + '","name":"PowerShell"' + $(if ($profileFont) { ',"font":{"face":"' + $profileFont + '"}' } else { '' }) + '}'
+        $d = if ($defaultsFont) { '{"font":{"face":"' + $defaultsFont + '"}}' } else { '{}' }
+        [IO.File]::WriteAllText((Join-Path $wtDir 'settings.json'), "// comment`n" + '{"profiles":{"defaults":' + $d + ',"list":[{"guid":"{0caa0dad-35be-5f56-a8ff-afceeeaa6101}","font":{"face":"FiraCode Nerd Font"}},' + $p + ']}}')
+    }
+    $auto = '{"segments":["context"],"style":"ring"}'
+    foreach ($c in @(@('', '', @{}, $UC), @('VictorMono Nerd Font Mono', '', $wt, $S8), @('Cascadia Code NF', '', $wt, $S8), @('JetBrainsMono NFM', '', $wt, $S8),
+                     @('', 'CaskaydiaCove NFP', $wt, $S8), @('Cascadia Mono', 'VictorMono Nerd Font', $wt, $UC), @('Cascadia Mono, Statusline Rings Lab5', '', $wt, $UC),
+                     @('UNFOLD Mono', '', $wt, $UC), @('', '', $wt, $UC), @('VictorMono Nerd Font Mono', '', @{ WT_SESSION = 'x' }, $UC))) {
+        WtFace $c[0] $c[1]; $o = Ring $auto 48 $c[2]; $want = $c[3][[int][math]::Min($c[3].Count - 2, [math]::Floor((48 * ($c[3].Count - 1) + 50) / 100))]
+        if ($o -cne "ctx $(U $want) 96K/200K (48%)") { Fail "ring auto profile='$($c[0])' defaults='$($c[1])' env=$($c[2].Keys -join ','): [$o]" }
+    }
+    Remove-Item -LiteralPath (Join-Path $wtDir 'settings.json'); $o = Ring $auto 48 $wt
+    if ($o -cne "ctx $(U $UC[2]) 96K/200K (48%)") { Fail "ring auto settings missing: [$o]" }
+    [IO.File]::WriteAllText((Join-Path $wtDir 'settings.json'), '{not json'); $o = Ring $auto 48 $wt
+    if ($o -cne "ctx $(U $UC[2]) 96K/200K (48%)") { Fail "ring auto settings unreadable: [$o]" }
+    # Negatives: each invalid ring field rejects the whole config (PASS = default segments with bars).
+    foreach ($bad in '{"style":"pie"}', '{"style":"Ring"}', '{"style":"ring","ring":{"mode":"pie"}}', '{"style":"ring","ring":{"mode":"Slice8"}}',
+                     '{"style":"ring","ring":{"mode":1}}', '{"style":"ring","ring":{"grey":300}}', '{"style":"ring","ring":{"grey":"x"}}', '{"style":"ring","ring":"slice8"}') {
+        $o = Ring $bad 48
+        if ($o -notmatch '^Claude.*ctx [█▏▎▍▌▋▊▉]') { Fail "ring negative accepted: $bad -> [$o]" }
+    }
+    # Fit: rings never shrink and stay through the whole ladder; every row stays within the budget.
+    foreach ($m in 'slice8', 'unicode', 'lab5') {
+        foreach ($cols in 200, 90, 60, 40) {
+            $o = Ring ('{"style":"ring","ring":{"mode":"' + $m + '"}}') 48 @{ COLUMNS = $cols }
+            Assert-Fit "ring $m $cols" $o ($cols - $margin)
+            if ($o.Contains('░') -or $o.Contains('█')) { Fail "ring $m ${cols}: bar drawn [$o]" }
+        }
+        $o = Ring ('{"style":"ring","ring":{"mode":"' + $m + '"}}') 48 @{ COLUMNS = 60 }
+        if (-not $o.Contains($(if ($m -eq 'slice8') { U $S8[4] } elseif ($m -eq 'unicode') { U $UC[2] } else { U 0xFF0B0 }))) { Fail "ring $m 60: ring dropped before the ladder ran out [$o]" }
+    }
+    Set-Config '{bad json'   # the config the cases below were written against
 
     if ((Invoke-Renderer -argv @('-Help')) -notlike 'Usage:*') { Fail 'usage' }
 

@@ -384,6 +384,55 @@ for c in 400 70 50; do
   done
 done
 
+# ---- ring indicators: style "ring", ring.mode slice8 | unicode | lab5 | auto (twin of the PowerShell cases) ----
+cp "$CLAUDE_CONFIG_DIR/statusline.json" "$TMP/ring-saved.json"
+ring() { # $1 config JSON, $2 context %, $3 "color" or "", then extra VAR=value env. Windows Terminal variables cleared.
+  local c=$1 p=$2 nc=1; [[ $3 == color ]]&&nc=; shift 3
+  printf '%s' "$c" >"$CLAUDE_CONFIG_DIR/statusline.json"
+  printf '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":%s,"total_input_tokens":%s,"context_window_size":200000}}' "$p" $((p*2000)) |
+    env -u WT_SESSION -u NO_COLOR ${nc:+NO_COLOR=1} COLUMNS=400 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 "$@" ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh"
+}
+u8() { local c=$1 f; printf -v f '\\x%02X\\x%02X\\x%02X\\x%02X' $((0xF0|c>>18)) $((0x80|(c>>12&0x3F))) $((0x80|(c>>6&0x3F))) $((0x80|(c&0x3F))); printf "$f"; }
+S8=("${RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8[@]}")
+# Encoder pinned by hand: U+F0AA1 (md-circle_slice_4) is F3 B0 AA A1.
+[[ $(u8 "${S8[4]}") == $'\xF3\xB0\xAA\xA1' ]] || { printf 'ring test encoder\n' >&2; exit 1; }
+# Nearest step, but only 0 % is empty and only 100 % is full.
+for c in "slice8 0 $(u8 "${S8[0]}")" "slice8 1 $(u8 "${S8[1]}")" "slice8 25 $(u8 "${S8[2]}")" "slice8 48 $(u8 "${S8[4]}")" "slice8 99 $(u8 "${S8[7]}")" "slice8 100 $(u8 "${S8[8]}")" \
+         'unicode 0 ○' 'unicode 1 ◔' 'unicode 50 ◑' 'unicode 99 ◕' 'unicode 100 ●'; do
+  set -- $c
+  o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"'"$1"'"}}' "$2" '')
+  k=$(($2*2))K; [[ $2 == 0 ]]&&k=0
+  [[ $o == "ctx $3 $k/200K ($2%)" ]] || { printf 'ring %s %s: [%s]\n' "$1" "$2" "$o" >&2; exit 1; }
+done
+lab=$(u8 $((0xFF030)))$(u8 $((0xFF0B0)))
+o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5"}}' 48 '')
+[[ $o == "ctx $lab 96K/200K (48%)" ]] || { printf 'ring lab5 48: [%s]\n' "$o" >&2; exit 1; }
+# Colour: one heat SGR per one-cell ring; lab5 is grey remainder then heat arc. heat(48) = 212;161;3.
+o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"slice8"}}' 48 color)
+[[ $o == *$'\033[38;2;212;161;3m'"$(u8 "${S8[4]}")"$'\033[0m'* ]] || { printf 'ring slice8 colour: %q\n' "$o" >&2; exit 1; }
+o=$(ring '{"segments":["context"],"style":"ring","ring":{"mode":"lab5","grey":90}}' 48 color)
+[[ $o == *$'\033[38;2;90;90;90m'"$(u8 $((0xFF030)))"$'\033[38;2;212;161;3m'"$(u8 $((0xFF0B0)))"$'\033[0m'* ]] || { printf 'ring lab5 colour: %q\n' "$o" >&2; exit 1; }
+# auto: lab5, except in Windows Terminal (overhang takes the next cell's colour there), where it is unicode.
+o=$(ring '{"segments":["context"],"style":"ring"}' 48 ''); [[ $o == "ctx $lab 96K/200K (48%)" ]] || { printf 'ring auto: [%s]\n' "$o" >&2; exit 1; }
+o=$(ring '{"segments":["context"],"style":"ring"}' 48 '' WT_SESSION=x); [[ $o == 'ctx ◑ 96K/200K (48%)' ]] || { printf 'ring auto in WT: [%s]\n' "$o" >&2; exit 1; }
+# Negatives: each invalid ring field rejects the whole config (PASS = default segments with bars).
+for bad in '{"style":"pie"}' '{"style":"Ring"}' '{"style":"ring","ring":{"mode":"pie"}}' '{"style":"ring","ring":{"mode":"Slice8"}}' \
+           '{"style":"ring","ring":{"mode":1}}' '{"style":"ring","ring":{"grey":300}}' '{"style":"ring","ring":{"grey":"x"}}' '{"style":"ring","ring":"slice8"}'; do
+  o=$(ring "$bad" 48 ''); [[ $o == "Claude"*"ctx "[█▏▎▍▌▋▊▉]* ]] || { printf 'ring negative accepted: %s -> [%s]\n' "$bad" "$o" >&2; exit 1; }
+done
+# Fit: rings never shrink and stay through the whole ladder; every row stays within the budget.
+for m in slice8 unicode lab5; do
+  for cols in 200 90 60 40; do
+    o=$(ring '{"style":"ring","ring":{"mode":"'"$m"'"}}' 48 '' COLUMNS=$cols)
+    assert_fit "ring $m $cols" "$o" $((cols-STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS))
+    [[ $o != *'█'* && $o != *'░'* ]] || { printf 'ring %s %s: bar drawn [%s]\n' "$m" "$cols" "$o" >&2; exit 1; }
+  done
+  case $m in slice8) g=$(u8 "${S8[4]}");; unicode) g=◑;; lab5) g=$lab;; esac
+  o=$(ring '{"style":"ring","ring":{"mode":"'"$m"'"}}' 48 '' COLUMNS=60)
+  [[ $o == *"$g"* ]] || { printf 'ring %s 60: ring dropped before the ladder ran out [%s]\n' "$m" "$o" >&2; exit 1; }
+done
+cp "$TMP/ring-saved.json" "$CLAUDE_CONFIG_DIR/statusline.json"
+
 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh" --help | grep -q '^Usage:'
 
 mkdir -p "$TMP/bin"

@@ -82,6 +82,12 @@ if (Test-Path -LiteralPath $configPath) {
         }
         if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
+        if ($null -ne $cfg.style -and ($cfg.style -isnot [string] -or $cfg.style -cnotin 'bar', 'ring')) { throw 'invalid style' }
+        if ($null -ne $cfg.ring) {
+            if ($cfg.ring -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid ring' }
+            if ($null -ne $cfg.ring.grey -and (-not (Test-Int $cfg.ring.grey) -or $cfg.ring.grey -lt 0 -or $cfg.ring.grey -gt 255)) { throw 'invalid ring.grey' }
+            if ($null -ne $cfg.ring.mode -and ($cfg.ring.mode -isnot [string] -or $cfg.ring.mode -cnotin 'auto', 'lab5', 'slice8', 'unicode')) { throw 'invalid ring.mode' }
+        }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
         if ($null -ne $cfg.fable.max_stale_seconds -and $cfg.fable.max_stale_seconds -lt 60) { throw 'invalid fable.max_stale_seconds' }
         if ($cfg.fable.model) { $fableModel = [string]$cfg.fable.model }
@@ -109,6 +115,31 @@ if ($cfg) {
     if ($null -ne $cfg.segments) { $segList = @($cfg.segments) }
 }
 $fableLabel = $L['fable']; $fableWidth = $Wd['fable']
+# Indicator style: bar | ring. ring.mode picks the glyphs: slice8 (Nerd Font pie, 9 steps), unicode (5 steps) or lab5
+# (two-cell ring in the laboratory font, grey remainder + heat arc). Each ring is a fixed width and does not shrink.
+$indicatorStyle = 'bar'; $ringGrey = 76; $ringMode = 'auto'
+if ($cfg) {
+    if ($cfg.style) { $indicatorStyle = [string]$cfg.style }
+    if ($null -ne $cfg.ring.grey) { $ringGrey = [int]$cfg.ring.grey }
+    if ($cfg.ring.mode) { $ringMode = [string]$cfg.ring.mode }
+}
+# auto never picks lab5 here: Windows Terminal gives a glyph's overhang the next cell's colour, so the two-tone ring
+# splits by column (kb radial indicators laboratory ledger, E-W3). In Windows Terminal: slice8 when the profile's
+# font.face (or the profile defaults') names a Nerd Font, else unicode. Anywhere else: unicode.
+# ponytail: a family-name match, not a cmap check; a pre-v3 Nerd Font (no md-circle_slice) shows replacement glyphs,
+# and ring.mode "unicode" is the way out. Upgrade path: read the font's cmap if that ever turns up in practice.
+function Resolve-RingMode {
+    if (-not ($env:WT_SESSION -and $env:WT_SETTINGS_DIR)) { return 'unicode' }
+    try {
+        $s = Get-Content -LiteralPath (Join-Path $env:WT_SETTINGS_DIR 'settings.json') -Raw | ConvertFrom-Json
+        $list = if ($s.profiles -is [array]) { $s.profiles } else { $s.profiles.list }
+        $p = @($list | Where-Object { $_.guid -eq $env:WT_PROFILE_ID })[0]; $d = $s.profiles.defaults
+        $face = $p.font.face ?? $p.fontFace ?? $d.font.face ?? $d.fontFace
+        if ($face -cmatch $WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP) { return 'slice8' }
+    } catch { }
+    return 'unicode'
+}
+if ($indicatorStyle -eq 'ring' -and $ringMode -eq 'auto') { $ringMode = Resolve-RingMode }
 $profileName = $env:CLAUDE_PROFILE
 if (-not $profileName -and $env:CLAUDE_CONFIG_DIR) {
     $leaf = Split-Path -Leaf $env:CLAUDE_CONFIG_DIR
@@ -272,12 +303,34 @@ function Get-Bar([int]$pct, [int]$width = 20, [int]$heat = -1) {
 
 function Get-Sep { return "${C_SEP} ● ${R}" }
 
+# Get-Ring — the ring for $pct in $ringMode. lab5: grey remainder at U+FF000+p then the heat-coloured arc at U+FF080+p.
+# slice8/unicode: the nearest step in the heat colour, except that only 0 % is empty and only 100 % is full.
+# $heat, when set, is the heat of a gauge that drains. lab5 then empties clockwise from the top: the arc is the part gone,
+# in grey, and the rest keeps the colour. The one-cell glyphs have no such mirror: they show the share left.
+function Get-Ring([int]$pct, [int]$heat = -1) {
+    $pct = [math]::Max(0, [math]::Min(100, $pct)); $drains = $heat -ge 0
+    $hue = Get-CellColor ($drains ? $heat : $pct)
+    if ($ringMode -eq 'lab5') {
+        if ($drains) { $pct = 100 - $pct }
+        $rem = [char]::ConvertFromUtf32($RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000 + $pct); $arc = [char]::ConvertFromUtf32($RING_LAB5_ARC_BASE_CODE_POINT_U_FF080 + $pct)
+        if ($noColor) { return "$rem$arc" }
+        $grey = "$ESC[38;2;${ringGrey};${ringGrey};${ringGrey}m"
+        return $drains ? "$hue$rem$grey$arc$R" : "$grey$rem$hue$arc$R"
+    }
+    $set = if ($ringMode -eq 'slice8') { $RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8 } else { $RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL }
+    $n = $set.Count - 1
+    $i = [int][math]::Floor(($pct * $n + 50) / 100)
+    if ($pct -gt 0 -and $pct -lt 100) { $i = [math]::Min($n - 1, [math]::Max(1, $i)) }
+    return "$hue$([char]::ConvertFromUtf32($set[$i]))$R"
+}
+
 # Fit state: $barsOff drops every bar; $scaleNum/$scaleDen shrink configured widths uniformly.
 $script:barsOff = $false
 $script:scaleNum = 1
 $script:scaleDen = 1
 function Get-FitBar([int]$pct, [int]$width, [int]$heat = -1) {
     if ($script:barsOff) { return '' }
+    if ($indicatorStyle -eq 'ring') { return Get-Ring $pct $heat }
     return Get-Bar $pct ([math]::Max(1, [int][math]::Floor($width * $script:scaleNum / $script:scaleDen))) $heat
 }
 # Display cells of a rendered row: strip SGR, count chars (all glyphs used are single-width BMP).
@@ -566,6 +619,12 @@ $widths = @(foreach ($s in $segList) {
     }
 })
 $total = ($widths | Measure-Object -Sum).Sum
+# Rings do not shrink, so they are the last thing to give up: walk the whole ladder with rings on before falling
+# through to the stages that drop the indicators.
+if ($indicatorStyle -eq 'ring') {
+    foreach ($step in $ladder) { $script:F[$step] = $true; if (Try-Layouts) { Pad-Rows; Emit } }
+    $script:F = @{}; $total = 0
+}
 # Largest shared ratio in [floor, full] whose layout fits; fits is monotonic in the ratio, so binary search.
 function Shrink-Layout([string]$layout) {
     $lo = 1; $hi = $total; $best = $null
