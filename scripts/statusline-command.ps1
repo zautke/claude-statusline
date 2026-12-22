@@ -83,15 +83,15 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
         if ($null -ne $cfg.style -and ($cfg.style -isnot [string] -or $cfg.style -cnotin 'bar', 'ring')) { throw 'invalid style' }
-        if ($null -ne $cfg.ring) {
-            if ($cfg.ring -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid ring' }
-            if ($null -ne $cfg.ring.grey -and (-not (Test-Int $cfg.ring.grey) -or $cfg.ring.grey -lt 0 -or $cfg.ring.grey -gt 255)) { throw 'invalid ring.grey' }
-            if ($null -ne $cfg.indicator) {
+        if ($null -ne $cfg.indicator) {
             if ($cfg.indicator -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid indicator' }
             if ($null -ne $cfg.indicator.enabled -and $cfg.indicator.enabled -isnot [bool]) { throw 'invalid indicator.enabled' }
             $d = $cfg.indicator.done_seconds
             if ($null -ne $d -and (-not (Test-Int $d) -or $d -lt 1 -or $d -gt 3600)) { throw 'invalid indicator.done_seconds' }
         }
+        if ($null -ne $cfg.ring) {
+            if ($cfg.ring -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid ring' }
+            if ($null -ne $cfg.ring.grey -and (-not (Test-Int $cfg.ring.grey) -or $cfg.ring.grey -lt 0 -or $cfg.ring.grey -gt 255)) { throw 'invalid ring.grey' }
         if ($null -ne $cfg.ring.mode -and ($cfg.ring.mode -isnot [string] -or $cfg.ring.mode -cnotin 'auto', 'color', 'lab5', 'slice8', 'unicode')) { throw 'invalid ring.mode' }
         }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
@@ -681,7 +681,7 @@ if ($dotOn) {
     $colour = $C_SEP; $red = $false
     foreach ($f in $stateFiles) {
         if (-not (Test-Path -LiteralPath $f)) { continue }
-        $kind, $t = "$(Get-Content -LiteralPath $f -TotalCount 1)" -split ' ', 3
+        $kind, $t, $null = "$(Get-Content -LiteralPath $f -TotalCount 1)" -split ' ', 3
         if ($t -notmatch $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { continue }
         if ($kind -ceq 'pending' -and ($nowSeconds - [long]$t) -lt $INDICATOR_STALE_PENDING_SECONDS) {
             $red = $true; if ($f -eq $stateFiles[0]) { $dotAck = Join-Path $indDir 'ack' }
