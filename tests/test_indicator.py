@@ -146,11 +146,11 @@ def case_toggle(rig):
     out = rig.toggle("--set", "toggle")
     assert out.returncode == 0 and "Reset times" in out.stdout and not out.stderr, (out.returncode, out.stdout, out.stderr)
     assert time.time() - started < 15, "the grey timer must not hold the caller"
-    kind, until = (rig.ind / "action").read_text(encoding="utf-8").split()[:2]
-    assert kind == "done" and int(until) >= int(started) + 2, (kind, until)
+    assert (rig.ind / "action").read_text(encoding="utf-8").startswith("done ") and rig.render()[1] == GREEN
     done = command()
     assert done != before and "bsl-cols=" in done, done
     assert wait_for(lambda: command() != done), "no redraw for the return to grey"
+    assert not (rig.ind / "action").exists(), "the timer clears the green state"
     assert rig.render()[1] == GREY
 
 

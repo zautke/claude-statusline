@@ -100,6 +100,14 @@ dot_on=1 seconds=$INDICATOR_DEFAULT_DONE_SECONDS
 [[ $dot_on == 0 || -n ${CLAUDE_STATUSLINE_NO_INDICATOR:-} ]] && dot_on=0 || dot_on=1
 [[ $seconds =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || seconds=$INDICATOR_DEFAULT_DONE_SECONDS
 redraw() { "$BASH" "${BASH_SOURCE[0]}" --redraw >/dev/null 2>&1; }
+# Green stays done_seconds as seen: the redraw back to grey lags by about what the green one took, so the wait is that
+# much shorter. It ends here, unless a newer action has written over it.
+done_line() { printf 'done %s %s' $(($(date +%s) + seconds + INDICATOR_DONE_EXPIRY_GRACE_SECONDS)) $$; }
+grey_after() {
+  local line= i rest=$((seconds * 10))
+  for ((i = 0; i < INDICATOR_ACK_WAIT_TENTHS; i++)); do [[ -e $ind_dir/ack ]] && { rest=$((rest - i)); break; }; sleep 0.1; done
+  ((rest > 0)) && sleep "$((rest / 10)).$((rest % 10))"
+  [[ -r $1 ]] && read -r line <"$1"; [[ $line == "$2" ]] && rm -f "$1" && redraw; }
 
 if [[ $action == settle ]]; then
   [[ $value =~ $INDICATOR_SETTLE_ARGUMENT_SESSION_ID_COLON_TOKEN ]] || usage_fail
@@ -108,8 +116,8 @@ if [[ $action == settle ]]; then
   # A later resize wrote its own token: that render's --settle owns the dot now.
   kind= t=; [[ -r $state_file ]] && read -r kind _ t <"$state_file"
   [[ $kind == pending && $t == "$token" ]] || exit 0
-  printf 'done %s\n' $(($(date +%s) + seconds)) >"$state_file"
-  redraw; sleep "$seconds"; redraw
+  rm -f "$ind_dir/ack"; line=$(done_line); printf '%s\n' "$line" >"$state_file"
+  redraw; grey_after "$state_file" "$line"
   exit 0
 fi
 
@@ -120,8 +128,10 @@ if [[ $action == set || $action == format ]] && ((dot_on)) && mkdir -p "$ind_dir
   # A refused action is not complete: drop the red dot rather than show green.
   trap '((pending)) && rm -f "$ind_dir/action" && redraw' EXIT
   redraw
-  # Wait until a render has drawn the red dot, or a quick action would overtake it. ponytail: at most 1 s.
-  if [[ -e $cfg/settings.json ]]; then for ((i = 0; i < 20; i++)); do [[ -e $ind_dir/ack ]] && { sleep 0.1; break; }; sleep 0.05; done; fi
+  # Wait until a render has drawn the red dot, or the action would overtake it. Only our status line can draw it.
+  if grep -q -- -statusline "$cfg/settings.json" 2>/dev/null; then
+    for ((i = 0; i < INDICATOR_ACK_WAIT_TENTHS; i++)); do [[ -e $ind_dir/ack ]] && { sleep 0.3; break; }; sleep 0.1; done
+  fi
 fi
 
 # ---- statusline.json ----
@@ -191,7 +201,7 @@ reconcile() {
 }
 done_now=0
 if ((pending)); then
-  printf 'done %s\n' $(($(date +%s) + seconds)) >"$ind_dir/action"
+  rm -f "$ind_dir/ack"; line=$(done_line); printf '%s\n' "$line" >"$ind_dir/action"
   pending=0 changed=1 done_now=1
 fi
 if [[ $action != get ]]; then
@@ -200,7 +210,7 @@ if [[ $action != get ]]; then
 fi
 
 # Grey again later, detached: the caller gets control back now.
-((done_now)) && { (sleep "$seconds"; redraw) >/dev/null 2>&1 </dev/null & }
+((done_now)) && { (grey_after "$ind_dir/action" "$line") >/dev/null 2>&1 </dev/null & }
 [[ $action == sync || $action == redraw ]] && exit 0
 what='Reset times on'; [[ $five == "$seven" ]] || what="5h reset time $five, 7d $seven"
 case $state in

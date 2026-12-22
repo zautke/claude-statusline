@@ -82,6 +82,11 @@ INDICATOR_FULL_GAP_CELLS=10
 INDICATOR_NOTICEABLE_GAP_CELLS=4
 INDICATOR_DEFAULT_DONE_SECONDS=3
 INDICATOR_RESIZE_SETTLE_SECONDS=1
+# Claude Code picks up a settings.json change about 1.5 s after the write (measured 2026-12-22 on 2.1.354), so the toggle
+# waits this long at most for the red dot to be drawn before it acts.
+INDICATOR_ACK_WAIT_TENTHS=40
+# Green ends when the timer clears the state; this much past done_seconds it expires by itself if the timer died.
+INDICATOR_DONE_EXPIRY_GRACE_SECONDS=30
 # A pending state older than this is a handler that died: the dot goes back to grey.
 INDICATOR_STALE_PENDING_SECONDS=60
 # --settle argument of resets-toggle: <session id>:<token of the render that saw the resize>.

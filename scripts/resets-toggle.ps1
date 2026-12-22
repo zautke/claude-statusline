@@ -130,6 +130,19 @@ try {
 } catch { }
 function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Invoke-Redraw { & $PSCommandPath --redraw | Out-Null }
+# Green stays done_seconds as seen: the redraw back to grey lags by about what the green one took, so the wait is that
+# much shorter. It ends there, unless a newer action has written over it.
+function Get-DoneLine { "done $((Get-Now) + $seconds + $INDICATOR_DONE_EXPIRY_GRACE_SECONDS) $PID" }
+# The script a detached (or settling) process runs: wait for the green draw, hold, clear, redraw.
+function Get-GreyScript([string]$state, [string]$line) {
+    $q = { param($s) $s -replace "'", "''" }
+    @"
+`$rest = $($seconds * 10)
+foreach (`$i in 0..$($INDICATOR_ACK_WAIT_TENTHS - 1)) { if (Test-Path -LiteralPath '$(& $q (Join-Path $indDir 'ack'))') { `$rest -= `$i; break }; Start-Sleep -Milliseconds 100 }
+if (`$rest -gt 0) { Start-Sleep -Milliseconds (`$rest * 100) }
+if ("`$(Get-Content -LiteralPath '$(& $q $state)' -TotalCount 1 -ErrorAction SilentlyContinue)" -ceq '$line') { Remove-Item -LiteralPath '$(& $q $state)' -Force -ErrorAction SilentlyContinue; & '$(& $q $PSCommandPath)' --redraw }
+"@
+}
 
 if ($action -ceq 'settle') {
     $m = [regex]::Match($value, $INDICATOR_SETTLE_ARGUMENT_SESSION_ID_COLON_TOKEN)
@@ -139,8 +152,9 @@ if ($action -ceq 'settle') {
     # A later resize wrote its own token: that render's --settle owns the dot now.
     $kind, $t, $token = "$(Get-Content -LiteralPath $stateFile -TotalCount 1 -ErrorAction SilentlyContinue)" -split ' ', 3
     if ($kind -cne 'pending' -or $token -cne $m.Groups[2].Value) { exit 0 }
-    [IO.File]::WriteAllText($stateFile, "done $((Get-Now) + $seconds)`n")
-    Invoke-Redraw; Start-Sleep -Seconds $seconds; Invoke-Redraw
+    Remove-Item -LiteralPath (Join-Path $indDir 'ack') -Force -ErrorAction SilentlyContinue
+    $line = Get-DoneLine; [IO.File]::WriteAllText($stateFile, "$line`n")
+    Invoke-Redraw; & ([scriptblock]::Create((Get-GreyScript $stateFile $line)))
     exit 0
 }
 
@@ -153,9 +167,9 @@ if ($action -cin 'set', 'format' -and $dotOn) {
         [IO.File]::WriteAllText((Join-Path $indDir 'action'), "pending $(Get-Now)`n")
         $script:pending = $true
         Invoke-Redraw
-        # Wait until a render has drawn the red dot, or a quick action would overtake it. ponytail: at most 1 s.
-        if (Test-Path -LiteralPath (Join-Path $cfg 'settings.json')) {
-            foreach ($i in 1..20) { if (Test-Path -LiteralPath $ack) { Start-Sleep -Milliseconds 100; break }; Start-Sleep -Milliseconds 50 }
+        # Wait until a render has drawn the red dot, or the action would overtake it. Only our status line can draw it.
+        if (Select-String -LiteralPath (Join-Path $cfg 'settings.json') -SimpleMatch -Pattern '-statusline' -Quiet -ErrorAction SilentlyContinue) {
+            foreach ($i in 1..$INDICATOR_ACK_WAIT_TENTHS) { if (Test-Path -LiteralPath $ack) { Start-Sleep -Milliseconds 300; break }; Start-Sleep -Milliseconds 100 }
         }
     } catch { }
 }
@@ -226,7 +240,8 @@ function Sync-Settings {
 }
 $doneNow = $false
 if ($script:pending) {
-    [IO.File]::WriteAllText((Join-Path $indDir 'action'), "done $((Get-Now) + $seconds)`n")
+    Remove-Item -LiteralPath (Join-Path $indDir 'ack') -Force -ErrorAction SilentlyContinue
+    $line = Get-DoneLine; [IO.File]::WriteAllText((Join-Path $indDir 'action'), "$line`n")
     $script:pending = $false; $changed = $true; $doneNow = $true
 }
 if ($action -cne 'get') {
@@ -236,7 +251,8 @@ if ($action -cne 'get') {
 
 # Grey again later, detached: the caller gets control back now.
 if ($doneNow) {
-    $p = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-NonInteractive', '-Command', "`"Start-Sleep -Seconds $seconds; & '$($PSCommandPath -replace "'", "''")' --redraw`"") }
+    $grey = Get-GreyScript (Join-Path $indDir 'action') $line
+    $p = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($grey))) }
     if ($IsWindows) { $p.WindowStyle = 'Hidden' } else { $p.RedirectStandardOutput = '/dev/null' }
     $savedCfg = $env:CLAUDE_CONFIG_DIR
     try { $env:CLAUDE_CONFIG_DIR = $cfg; Start-Process @p } catch { } finally { $env:CLAUDE_CONFIG_DIR = $savedCfg }

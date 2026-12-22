@@ -479,9 +479,10 @@ if ((dot_on)); then
     [[ -r $f ]] || continue
     kind= t=; read -r kind t _ <"$f"; [[ $t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || continue
     if [[ $kind == pending ]] && ((now_s-t<INDICATOR_STALE_PENDING_SECONDS)); then
-      red=1; [[ $f == "$ind_dir/action" ]] && dot_ack=$ind_dir/ack
+      red=1 dot_ack=$ind_dir/ack
       [[ -n ${NO_COLOR:-} ]] || colour=$'\033[38;5;196m'
     elif [[ $kind == done ]] && ((!red && now_s<t)); then
+      dot_ack=$ind_dir/ack
       [[ -n ${NO_COLOR:-} ]] || colour=$'\033[38;5;40m'
     fi
   done

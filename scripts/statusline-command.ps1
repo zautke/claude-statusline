@@ -684,9 +684,12 @@ if ($dotOn) {
         $kind, $t, $null = "$(Get-Content -LiteralPath $f -TotalCount 1)" -split ' ', 3
         if ($t -notmatch $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { continue }
         if ($kind -ceq 'pending' -and ($nowSeconds - [long]$t) -lt $INDICATOR_STALE_PENDING_SECONDS) {
-            $red = $true; if ($f -eq $stateFiles[0]) { $dotAck = Join-Path $indDir 'ack' }
+            $red = $true; $dotAck = Join-Path $indDir 'ack'
             if (-not $noColor) { $colour = "$ESC[38;5;196m" }
-        } elseif ($kind -ceq 'done' -and -not $red -and $nowSeconds -lt [long]$t -and -not $noColor) { $colour = "$ESC[38;5;40m" }
+        } elseif ($kind -ceq 'done' -and -not $red -and $nowSeconds -lt [long]$t) {
+            $dotAck = Join-Path $indDir 'ack'
+            if (-not $noColor) { $colour = "$ESC[38;5;40m" }
+        }
     }
     # The dot's own glyph is in the Windows Terminal ring font and in Statusline Dot.
     $glyph = $INDICATOR_FALLBACK_CODE_POINT_U_2B24
