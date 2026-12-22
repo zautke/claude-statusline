@@ -7,6 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Changed
+
+- Bars are drawn in eighths of a cell on a solid grey track, without brackets, and shrink to 3 cells instead of 5 (`fit.min_bar_cells`): a 3-cell bar shows 24 levels in the place of 5 (`fix/bars-survive-narrow`)
+
+### Fixed
+
+- Bars no longer vanish below about 200 columns, which the `compact` slot had caused since 3.7.0: its label is shortened before any bar is dropped (`fix/bars-survive-narrow`)
+
 ## [3.7.4] - 2026-12-21
 
 ### Fixed
