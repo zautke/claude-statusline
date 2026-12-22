@@ -271,11 +271,11 @@ Hitting the 5-hour limit halfway through a task leaves the work half done. The u
 - **Pause.** At a `pause` rule, every tool call in every loop is refused: the main agent, subagents, and background and workflow agents. Each agent is told to stop and write a short progress report. A notice is shown in the transcript and pinned under the prompt:
   `⏸ Usage guard: 5h usage 86% reached the 85% pause rule. Say you want to continue to resume.`
   If the main agent keeps calling tools, its turn is aborted at the third attempt.
-- **Resume only on a clear go-ahead.** While paused, a small model (`haiku` by default) reads each prompt you type and decides whether it plainly means "continue despite the pause". Only a `continue` verdict at or above `resume_confidence` lifts the pause.
-  - Resumes: *"I've seen the pause, go ahead with the PR"*, *"resume"*.
-  - Held back: a question (*"should I continue?"*), a new task that ignores the pause (*"run the tests"*), and hedged or conditional wording (*"continue if it's cheap"*).
+- **Resume when you say so.** While paused, a small model (`haiku` by default) reads each prompt you type and decides whether you want work to go on. You need not mention the pause, and anything else in the message is fine.
+  - Resumes: *"continue"*, *"go ahead with the PR"*, *"continue, and fix the tests before you merge"*, *"do it"*.
+  - Held back: a question (*"should I continue?"*), a task on its own (*"run the tests"*), since you may not have seen the pause, and *"not yet"* or *"continue tomorrow"*.
 
-  A prompt that is held back is never sent to the model. Instead you see the verdict, for example: `This prompt was not sent: it does not read as a clear go-ahead (other, confidence 0.92: …)`.
+  A prompt that is held back is never sent to the model. Instead you see why, for example: `This prompt was not sent: it does not read as a clear go-ahead (…)`.
 - **You are never locked out.** If the model cannot answer (an API error, a 10-second time-out, a rate limit, or an unreadable reply), the fallback is a prompt whose first word is `resume`, `continue` or `override`. Notifications from agents still get through during a pause, so their reports are not lost.
 
 The pause rule that fired, and any rule below it, stays quiet until the 5-hour window resets. A higher `pause` rule can still fire. Each prompt judged during a pause costs one small completion.
@@ -288,7 +288,6 @@ The pause rule that fired, and any rule below it, stays quiet until the 5-hour w
 | `rules[].action` | | `note` or `pause` |
 | `rules[].message` | | Text for a `note` rule |
 | `resume_model` | `"haiku"` | The model that judges prompts during a pause: an alias or a full model ID |
-| `resume_confidence` | `0.9` | Minimum confidence, above 0 and up to 1, for a `continue` verdict to resume |
 | `resume_words` | `["resume", "continue", "override"]` | Fallback words, used only when the model gives no verdict |
 
 Without a `usage_guard` key, the guard is on with one rule: pause at 85%. If the key cannot be read, the guard uses that default; it never turns itself off.
@@ -312,7 +311,7 @@ Auto-compact replaces the conversation with a summary, often in the middle of a 
 
 - Each rule fires once, and again after the context had room in between.
 - One large tool result can jump past the pause rule straight to auto-compact. That compaction is then skipped and work freezes instead; after your go-ahead it runs.
-- `resume_model`, `resume_confidence` and `resume_words` are read from `usage_guard`. `"enabled": false` turns the guard off. If the key cannot be read, the default applies.
+- `resume_model` and `resume_words` are read from `usage_guard`. `"enabled": false` turns the guard off. If the key cannot be read, the default applies.
 - It watches the main conversation, not the subagents' own contexts, and does nothing while auto-compact is off. A resumed session is watched from its first response. It needs Claude Code 2.1.345 or later.
 
 ## Fable usage
@@ -369,6 +368,7 @@ Run the checks:
 ```bash
 bash tests/test-package.sh && bash tests/test-launch.sh && bash tests/test-statusline.sh
 python3 tests/test_compact.py   # either renderer, picked by OS
+python3 tests/resume_intent_eval.py   # asks the real model; run after changing the resume check
 claude plugin validate . --strict
 ```
 

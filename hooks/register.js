@@ -76,12 +76,12 @@ const HELD = (p, v, command) => (p.compact
   (command ? '' : v.fallback
     ? `: the intent check got no answer from ${guard.resumeModel}, so only a prompt that starts with ${wordList(guard.resumeWords)} ` +
       `continues, e.g. "${guard.resumeWords[0]}: finish the PR".`
-    : `: it does not read as a clear go-ahead (${v.intent}, confidence ${v.confidence.toFixed(2)}${v.reason ? `: ${v.reason}` : ''}).`) +
+    : `: it does not read as a clear go-ahead${v.reason ? ` (${v.reason})` : ''}.`) +
   (command || !v.fallback ? ' To continue, say plainly that you want to go on despite the pause, e.g. "I\'ve seen the pause, continue with the PR".' : '')
 
-// Whether a prompt typed during pause `p` means "go on". A small model judges it (INTENT_SYSTEM) and must say
-// "continue" with at least the configured confidence; doubt keeps the pause. With no usable verdict (an API error,
-// a timeout, a rate limit, an unreadable reply) the resume words decide, so a failing model never locks the person out.
+// Whether a prompt typed during pause `p` asks for work to go on. A small model judges it (INTENT_SYSTEM). With no usable
+// verdict (an API error, a timeout, a rate limit, an unreadable reply) the resume words decide, so a failing model never
+// locks the person out.
 async function judgeResume($, text, p) {
   let r
   try {
@@ -90,7 +90,7 @@ async function judgeResume($, text, p) {
   } catch {}
   const v = readIntent(r)
   if (!v) return { resume: wantsResume(text, guard.resumeWords), fallback: true }
-  return { resume: v.intent === 'continue' && v.confidence >= guard.resumeConfidence, ...v }
+  return { resume: v.intent === 'continue', ...v }
 }
 
 async function readGuard($) {
@@ -155,8 +155,12 @@ function runScript($, rule, sessionId) {
 }
 
 // Reads the context, hands the threshold over, lifts a compact pause that has become moot and fires the rules that are
-// due. The breakdown is an estimate made on this machine (no request), taken once per response, or when `fresh`.
-async function checkContext($, free, fresh) {
+// due. The breakdown is an estimate made on this machine (no request), taken once per response, or when `fresh`. One at a
+// time: a call that overlaps another waits for its reading, so none slips past a rule that is just being crossed.
+let checking = Promise.resolve()
+const checkContext = ($, free, fresh) => (checking = checking.catch(() => {}).then(() => readContext($, free, fresh)))
+
+async function readContext($, free, fresh) {
   if (fresh || free.context.tokens !== roomTokens) {
     roomTokens = free.context.tokens
     room = reading((await $.session.usage({ breakdown: 'summary' })).context)
@@ -317,7 +321,7 @@ export function register(on) {
 
   on('prompt.submit', async ($, e, next) => {
     // While paused, only the person's own typed prompt that clearly means "go on" resumes (judgeResume: a small model's
-    // verdict at the configured confidence, or the resume words when it cannot answer). Every other typed prompt,
+    // verdict, or the resume words when it cannot answer). Every other typed prompt,
     // slash commands included, is held back with the reason. Anyone else's prompt (a finished agent's notification,
     // a schedule, a plugin) still enters, so no report is lost, but only learns that work is held: tools stay denied.
     const typed = PERSON.includes(e.origin?.kind)

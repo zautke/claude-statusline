@@ -20,10 +20,10 @@ function world(on: any, init: any = {}): any {
   on('session.id', () => ({ value: 's1' }))
   on('command.register', () => ({ value: undefined }))
   on('process.run', ($: any, e: any) => { w.runs.push(e); return { value: { exitCode: w.exit, stdout: '', stderr: 'boom', isStdoutTruncated: false, isStderrTruncated: false } } })
-  on('session.usage', ($: any, e: any) => ({ value: { startedAt: 0, context: context(e), rateLimits: rateLimits() } }))
+  on('session.usage', async ($: any, e: any) => { if (e?.breakdown && w.gate) await w.gate; return { value: { startedAt: 0, context: context(e), rateLimits: rateLimits() } } })
   on('fs.read', () => (w.config === undefined ? { deny: 'ENOENT' } : { value: w.config }))
-  on('fs.write', ($: any, e: any) => { w.files[e.path] = e.text; return { value: undefined } })
-  on('fs.remove', ($: any, e: any) => { delete w.files[e.path]; return { value: undefined } })
+  on('fs.write', ($: any, e: any) => { w.files[norm(e.path)] = e.text; return { value: undefined } })
+  on('fs.remove', ($: any, e: any) => { delete w.files[norm(e.path)]; return { value: undefined } })
   on('session.append', ($: any, e: any, next: any) => { w.appends.push(e); return next(e) })
   on('ui.toast', ($: any, e: any) => { w.toast = e.text; return { value: undefined } })
   on('ui.status', ($: any, e: any) => { w.status = e.text; return { value: undefined } })
@@ -38,6 +38,8 @@ function world(on: any, init: any = {}): any {
   w.rateLimits = rateLimits
   return w
 }
+// Windows hands paths over with a drive letter and backslashes.
+const norm = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/home\/)/, '')
 const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve() }
 const start = async ($: any) => { await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' }); await settle() }
 const measure = async ($: any, w: any) => { await $.session.measure({ context: w.context(), rateLimits: w.rateLimits(), changed: ['context'] }); await settle() }
@@ -100,6 +102,19 @@ test('a crossing between measurements is caught at the next tool call, with one 
   expect(w.breakdowns).toBe(n)
   w.used = 95
   expect((await bash($, 'a1')).deny).toMatch(/^COMPACT PAUSE/)
+})
+
+test('a call that overlaps the reading which crosses the rule waits for it, and is refused too', async ($, on) => {
+  const w = world(on)
+  await start($); await bash($)
+  w.used = 94
+  let open: any
+  w.gate = new Promise((r) => { open = r })
+  const first = bash($), second = bash($, 'a1')
+  await settle()
+  open()
+  expect((await first).deny).toMatch(/^COMPACT PAUSE/)
+  expect((await second).deny).toMatch(/^COMPACT PAUSE/)
 })
 
 test('a vague prompt is held, a go-ahead resumes, and the rule stays quiet until there is room again', async ($, on) => {

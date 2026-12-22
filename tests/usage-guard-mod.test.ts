@@ -14,7 +14,7 @@ function world(on: any, init: { pct?: number; config?: string; env?: Record<stri
   on('command.register', () => ({ value: undefined }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
   on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: rateLimits() } }))
-  on('fs.read', ($: any, e: any) => (w.config === undefined || (init.configPath && !e.path.endsWith(init.configPath)) ? { deny: 'ENOENT' } : { value: w.config }))
+  on('fs.read', ($: any, e: any) => (w.config === undefined || (init.configPath && !e.path.replace(/\\/g, "/").endsWith(init.configPath)) ? { deny: 'ENOENT' } : { value: w.config }))
   on('session.append', ($: any, e: any, next: any) => { w.appends.push(e); return next(e) })
   on('ui.toast', ($: any, e: any) => { w.toasts.push(e); return { value: undefined } })
   on('ui.status', ($: any, e: any) => { (w as any).status = e.text; return { value: undefined } })
@@ -225,7 +225,7 @@ test('on Windows the config is read from USERPROFILE even when HOME is set', asy
   expect((await bash($)).deny).toBeUndefined()
 })
 
-const GO = { intent: 'continue', confidence: 0.97, reason: 'explicit go-ahead after the pause' }
+const GO = { intent: 'continue', reason: 'explicit go-ahead after the pause' }
 
 test('the intent check resumes on a confident "continue" verdict, and is sent the prompt, the pause and the schema', async ($, on) => {
   const w = world(on, { pct: 86, verdict: GO })
@@ -236,20 +236,18 @@ test('the intent check resumes on a confident "continue" verdict, and is sent th
   expect(w.judged[0]).toMatchObject({ model: 'haiku', effort: 'low', timeoutMs: 10000 })
   expect(w.judged[0].prompt).toContain("ok I've seen it, carry on with the PR")
   expect(w.judged[0].prompt).toContain('reached the 85% pause rule')
-  expect(w.judged[0].system).toContain('When unsure, answer "other"')
-  expect(w.judged[0].schema.required).toEqual(['intent', 'confidence', 'reason'])
+  expect(w.judged[0].system).toContain('They need not mention the pause')
+  expect(w.judged[0].schema.required).toEqual(['reason', 'intent'])
   expect(ctx(w)).toContain('The user resumed')
   expect((await bash($)).deny).toBeUndefined()
 })
 
-test('a verdict of "other", or "continue" below the confidence bar, holds the prompt back and says why', async ($, on) => {
-  const w = world(on, { pct: 86, verdict: { intent: 'other', confidence: 0.92, reason: 'a new task, pause not acknowledged' } })
+test('a verdict of "other" holds the prompt back and says why', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'other', reason: 'a new task on its own' } })
   await start($)
   await measure($, w)
   const a = await person($, 'run the tests')
-  expect(a.drop).toMatch(/This prompt was not sent: it does not read as a clear go-ahead \(other, confidence 0\.92: a new task, pause not acknowledged\)\. To continue, say plainly that you want to go on despite the pause/)
-  w.verdict = { intent: 'continue', confidence: 0.6, reason: 'maybe' }
-  expect((await person($, 'continue if cheap')).drop).toMatch(/\(continue, confidence 0\.60: maybe\)/)
+  expect(a.drop).toMatch(/This prompt was not sent: it does not read as a clear go-ahead \(a new task on its own\)\. To continue, say plainly that you want to go on despite the pause/)
   w.verdict = { ...GO } // even a resume word is the model's call while it answers
   w.verdict.intent = 'other'
   expect((await person($, 'resume?')).drop).toMatch(/clear go-ahead/)
@@ -257,9 +255,9 @@ test('a verdict of "other", or "continue" below the confidence bar, holds the pr
   expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
 })
 
-test('resume_confidence and resume_model in the config set the bar and the model', async ($, on) => {
-  const w = world(on, { pct: 86, verdict: { intent: 'continue', confidence: 0.7, reason: 'r' },
-    config: '{"usage_guard":{"resume_confidence":0.65,"resume_model":"sonnet"}}' })
+test('resume_model in the config sets the model', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'continue', reason: 'r' },
+    config: '{"usage_guard":{"resume_model":"sonnet"}}' })
   await start($)
   await measure($, w)
   await person($, 'go on')
