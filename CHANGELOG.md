@@ -7,12 +7,15 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.3] - 2026-12-21
+
 ### Added
 
 - Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires and narrows in five steps (`feat/compact-guard-and-label`)
   - 202 · [1453b63](https://github.com/zautke/claude-statusline/commit/1453b6308a2c4facf1420f505ff83d108acf86ce) docs(changelog): task bullet for feat/compact-guard-and-label
   - 203 · [0535bfc](https://github.com/zautke/claude-statusline/commit/0535bfca6d030e111c6e9833c5f9fc4ef587e25f) docs(changelog): correct 3.7.0 to 3.7.2 entries
   - 204 · [0e12a8d](https://github.com/zautke/claude-statusline/commit/0e12a8d6aa75263b0d5c57ea130d6ae9f53c3a2b) feat(guard): compact guard freezes, instructs or runs a script before auto-compact
+  - 205 · [8e0fcc5](https://github.com/zautke/claude-statusline/commit/8e0fcc5614c1b75c7754f127494c39187327409f) feat(statusline): compact label names the token count where auto-compact fires
 
 ## [3.7.2] - 2026-12-21
 
@@ -230,7 +233,8 @@ Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...HEAD
+[3.7.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...claude-statusline@3.7.3
 [3.7.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.1...claude-statusline@3.7.2
 [3.7.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...claude-statusline@3.7.1
 [3.7.0]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.4...claude-statusline@3.7.0
