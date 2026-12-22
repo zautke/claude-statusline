@@ -3,6 +3,7 @@
   "labels": {"five_hour": "5h", "seven_day": "7d", "fable": "Fable"},
   "widths": {"context": 12, "compact": 12, "disk": 12, "tmp": 15, "five_hour": 12, "seven_day": 12, "fable": 12},
   "resets": true,
+  "indicator": {"enabled": true, "done_seconds": 3},
   "resets_format": "clock",
   "displayCompactionWhenAutoIsOff": true,
   "fit": {"reserve": 0, "min_bar_cells": 3, "rows": 1,

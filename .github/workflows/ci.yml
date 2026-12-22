@@ -30,6 +30,8 @@ jobs:
         run: for t in tests/*.sh; do echo "::group::$t"; bash "$t"; echo "::endgroup::"; done
       - name: Compact slot tests
         run: python3 tests/test_compact.py
+      - name: Status dot tests
+        run: python3 tests/test_indicator.py
       - name: Tests under /bin/bash (3.2 on macOS)
         if: runner.os == 'macOS'
         run: for t in tests/*.sh; do /bin/bash "$t"; done; python3 tests/test_compact.py --bash /bin/bash
@@ -87,3 +89,5 @@ jobs:
           foreach ($t in Get-ChildItem tests -Filter *.ps1) { pwsh -NoProfile -File $t.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
       - name: Compact slot tests
         run: python tests/test_compact.py
+      - name: Status dot tests
+        run: python tests/test_indicator.py

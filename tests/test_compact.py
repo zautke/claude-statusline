@@ -57,7 +57,7 @@ class Renderer:
         data["workspace"] = {"project_dir": str(work), "current_dir": str(home)}
         full = {k: v for k, v in os.environ.items() if k not in DISABLERS and k not in ("NO_COLOR", "CLAUDE_PROFILE")}
         full.update(HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config), XDG_CACHE_HOME=str(home / "cache"),
-                    CLAUDE_STATUSLINE_NO_LIVE_COLS="1", CLAUDE_STATUSLINE_DISABLE_REFRESH="1", COLUMNS=str(cols))
+                    CLAUDE_STATUSLINE_NO_LIVE_COLS="1", CLAUDE_STATUSLINE_DISABLE_REFRESH="1", CLAUDE_STATUSLINE_NO_INDICATOR="1", COLUMNS=str(cols))
         if not color:
             full["NO_COLOR"] = "1"
         full.update(env or {})

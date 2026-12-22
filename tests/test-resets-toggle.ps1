@@ -5,6 +5,8 @@
 function Usage { 'Usage: test-resets-toggle.ps1 [-h|--help]' }
 foreach ($a in $args) { if ($a -ceq '-h' -or $a -ceq '--help') { Usage; exit 0 } else { [Console]::Error.WriteLine((Usage)); exit 2 } }
 $ErrorActionPreference = 'Stop'
+# The status dot has its own test (test_indicator.py); these compare the line and the files without it.
+$env:CLAUDE_STATUSLINE_NO_INDICATOR = '1'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $Root = Split-Path -Parent $PSScriptRoot

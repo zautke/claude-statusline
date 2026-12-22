@@ -7,7 +7,7 @@ set -u
 
 Usage() {
   cat <<'EOF'
-Usage: resets-toggle.sh -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
+Usage: resets-toggle.sh -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -r|--redraw | -e|--settle <sid:token> | -h|--help
 
   -g, --get                    Print the current state.
   -s, --set on|off|toggle      Show, hide or toggle the reset times.
@@ -15,6 +15,8 @@ Usage: resets-toggle.sh -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f
   -f, --format clock|countdown Pick the format (also shows the reset times).
   -y, --sync                   Reconcile settings.json refreshInterval with statusline.json; silent.
   -u, --url <uri>              Toggle one slot from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
+  -r, --redraw                 Make Claude Code re-run the status line now; silent.
+  -e, --settle <sid:token>     Finish a resize: turn that session's status dot green, then grey; silent.
   -h, --help                   Show help.
 
 Config dir: CLAUDE_CONFIG_DIR, else ~/.claude; a --url profile selects ~/.claude-<name>.
@@ -36,9 +38,10 @@ while (($#)); do
     -h|--help) Usage; exit 0 ;;
     -g|--get) action=get ;;
     -y|--sync) action=sync ;;
-    -s|--set|-f|--format|-u|--url)
+    -r|--redraw) action=redraw ;;
+    -s|--set|-f|--format|-u|--url|-e|--settle)
       [[ $# -ge 2 ]] || usage_fail
-      case "$1" in -s|--set) action=set ;; -f|--format) action=format ;; *) action=url ;; esac
+      case "$1" in -s|--set) action=set ;; -f|--format) action=format ;; -e|--settle) action=settle ;; *) action=url ;; esac
       value=$2; shift ;;
     -t|--slot) [[ $# -ge 2 && $2 =~ ^(5h|7d)$ && -z $slot ]] || usage_fail; slot=$2; shift 2; continue ;;
     *) usage_fail ;;
@@ -46,7 +49,7 @@ while (($#)); do
   n=$((n + 1)); shift
 done
 [[ $n -eq 1 && ( -z $slot || $action == set ) ]] || usage_fail
-case "$action:$value" in set:on|set:off|set:toggle|format:clock|format:countdown|get:|sync:|url:*) ;; *) usage_fail ;; esac
+case "$action:$value" in set:on|set:off|set:toggle|format:clock|format:countdown|get:|sync:|url:*|redraw:|settle:*) ;; *) usage_fail ;; esac
 
 cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 ri=$RESETS_COUNTDOWN_STATUS_LINE_REFRESH_INTERVAL_SECONDS
@@ -90,6 +93,37 @@ if [[ $action == url ]]; then
   exit "$rc"
 fi
 
+# ---- status dot: pending (red) before anything else, done (green) as the last move, grey after indicator.done_seconds ----
+ind_dir=${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline/indicator
+dot_on=1 seconds=$INDICATOR_DEFAULT_DONE_SECONDS
+[[ -r $cfg/statusline.json ]] && read -r dot_on seconds < <(jq -r --argjson d "$seconds" '.indicator as $i | "\(if $i.enabled == false then 0 else 1 end) \($i.done_seconds // $d)"' "$cfg/statusline.json" 2>/dev/null)
+[[ $dot_on == 0 || -n ${CLAUDE_STATUSLINE_NO_INDICATOR:-} ]] && dot_on=0 || dot_on=1
+[[ $seconds =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || seconds=$INDICATOR_DEFAULT_DONE_SECONDS
+redraw() { "$BASH" "${BASH_SOURCE[0]}" --redraw >/dev/null 2>&1; }
+
+if [[ $action == settle ]]; then
+  [[ $value =~ $INDICATOR_SETTLE_ARGUMENT_SESSION_ID_COLON_TOKEN ]] || usage_fail
+  state_file=$ind_dir/${BASH_REMATCH[1]} token=${BASH_REMATCH[2]}
+  sleep "$INDICATOR_RESIZE_SETTLE_SECONDS"
+  # A later resize wrote its own token: that render's --settle owns the dot now.
+  kind= t=; [[ -r $state_file ]] && read -r kind _ t <"$state_file"
+  [[ $kind == pending && $t == "$token" ]] || exit 0
+  printf 'done %s\n' $(($(date +%s) + seconds)) >"$state_file"
+  redraw; sleep "$seconds"; redraw
+  exit 0
+fi
+
+pending=0
+if [[ $action == set || $action == format ]] && ((dot_on)) && mkdir -p "$ind_dir" 2>/dev/null; then
+  rm -f "$ind_dir/ack"
+  printf 'pending %s\n' "$(date +%s)" >"$ind_dir/action" && pending=1
+  # A refused action is not complete: drop the red dot rather than show green.
+  trap '((pending)) && rm -f "$ind_dir/action" && redraw' EXIT
+  redraw
+  # Wait until a render has drawn the red dot, or a quick action would overtake it. ponytail: at most 1 s.
+  if [[ -e $cfg/settings.json ]]; then for ((i = 0; i < 20; i++)); do [[ -e $ind_dir/ack ]] && { sleep 0.1; break; }; sleep 0.05; done; fi
+fi
+
 # ---- statusline.json ----
 sl=$cfg/statusline.json
 [[ -e $sl ]] && sl=$(resolve "$sl")
@@ -121,6 +155,7 @@ if [[ $next != "$current" || ! -e $sl ]] && [[ $filter != . ]]; then
   mkdir -p "${sl%/*}" && atomic_write "$sl" "$next" || { printf 'resets-toggle.sh: cannot write %s\n' "$sl" >&2; exit 1; }
   changed=1
 fi
+[[ $action == redraw ]] && changed=1
 # Booleans are read without jq //, which treats false as absent.
 read -r state five seven < <(jq -r "$defs"'(if on("five_hour") then "on" else "off" end) as $a | (if on("seven_day") then "on" else "off" end) as $b
   | "\(if $a == "off" and $b == "off" then "off" elif .resets_format == "countdown" then "countdown" else "clock" end) \($a) \($b)"' <<<"$next")
@@ -154,12 +189,19 @@ reconcile() {
   # ponytail: digest recheck only; concurrent CC write between recheck and move can be lost
   atomic_write "$st" "$new" "$before"
 }
+done_now=0
+if ((pending)); then
+  printf 'done %s\n' $(($(date +%s) + seconds)) >"$ind_dir/action"
+  pending=0 changed=1 done_now=1
+fi
 if [[ $action != get ]]; then
   for _ in 1 2 3; do reconcile; r=$?; [[ $r -eq 3 ]] || break; done
   [[ $r -eq 3 ]] && printf 'resets-toggle.sh: settings.json kept changing; refreshInterval/nonce not applied\n' >&2
 fi
 
-[[ $action == sync ]] && exit 0
+# Grey again later, detached: the caller gets control back now.
+((done_now)) && { (sleep "$seconds"; redraw) >/dev/null 2>&1 </dev/null & }
+[[ $action == sync || $action == redraw ]] && exit 0
 what='Reset times on'; [[ $five == "$seven" ]] || what="5h reset time $five, 7d $seven"
 case $state in
   off) msg='Reset times off.' ;;

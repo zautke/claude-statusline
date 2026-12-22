@@ -72,6 +72,21 @@ CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HYP
 COMPACT_RESERVE_TOKENS=20000
 COMPACT_MARGIN_TOKENS=13000
 
+# Status dot after the last segment (statusline.json indicator). Its own glyph is U+FF200 (lab/radial/mkdot.py: diameter
+# halfway between the separator dot and the ring); U+2B24 where that font is not installed. The gap before it is 10 cells,
+# gives way down to 4 before any bar shrinks, and to 0 only before a whole segment would go.
+INDICATOR_CODE_POINT_U_FF200=0xFF200
+INDICATOR_FALLBACK_CODE_POINT_U_2B24=0x2B24
+INDICATOR_FONT_FILE_NAME=StatuslineDot.ttf
+INDICATOR_FULL_GAP_CELLS=10
+INDICATOR_NOTICEABLE_GAP_CELLS=4
+INDICATOR_DEFAULT_DONE_SECONDS=3
+INDICATOR_RESIZE_SETTLE_SECONDS=1
+# A pending state older than this is a handler that died: the dot goes back to grey.
+INDICATOR_STALE_PENDING_SECONDS=60
+# --settle argument of resets-toggle: <session id>:<token of the render that saw the resize>.
+INDICATOR_SETTLE_ARGUMENT_SESSION_ID_COLON_TOKEN='^([A-Za-z0-9_-]+):([0-9]+)$'
+
 # Ring indicators (style "ring", ring.mode). slice8: Nerd Fonts v3 md-circle_outline (0 %) then md-circle_slice_1..8, one
 # cell each, needs a Nerd Font. unicode: circle, quarter, half, three quarters, full (U+25CB U+25D4 U+25D1 U+25D5 U+25CF),
 # one cell each, in Cascadia Mono. lab5: remainder at base + p (grey) then arc at base + p (heat colour), two cells, needs

@@ -7,6 +7,8 @@ param(
 function Usage { 'Usage: test-statusline.ps1 [-h|--help]' }
 if ($Help) { Usage; exit 0 }
 $ErrorActionPreference = 'Stop'
+# The status dot has its own test (test_indicator.py); these compare the line and the files without it.
+$env:CLAUDE_STATUSLINE_NO_INDICATOR = '1'
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Renderer = Join-Path $Root 'scripts/statusline-command.ps1'
