@@ -32,7 +32,7 @@ export const INTENT_SCHEMA = Object.freeze({
   properties: { intent: { type: 'string', enum: ['continue', 'other'] }, confidence: { type: 'number' }, reason: { type: 'string' } },
 })
 
-export const INTENT_SYSTEM = `You check one message that a person typed into a coding agent's chat while the agent is paused, because the person's 5-hour usage reached a pause rule they set to protect their remaining usage.
+export const INTENT_SYSTEM = `You check one message that a person typed into a coding agent's chat while the agent is paused, because a limit the person set was reached: their 5-hour usage, or the room left before the conversation is compacted.
 
 Answer intent "continue" only if the message explicitly tells the agent to go on working despite the pause, for example: "resume", "continue", "go ahead, finish the PR", "I've seen the pause, carry on", "override and keep going".
 
@@ -44,14 +44,15 @@ confidence is how sure you are of your answer, from 0 to 1. Calibrate it on thes
 - "resume" -> continue, 0.98
 - "ok, I've seen the pause, go ahead and finish the PR" -> continue, 0.97
 - "yes keep going" -> continue, 0.95
+- "seen the pause, continue: read notes.md next and list the open points" -> continue, 0.96 (it may say what to do next)
 - "continue if it's cheap" -> other, 0.85 (conditional)
 - "run the tests" -> other, 0.9 (a new task; the pause is not acknowledged)
 - "should I continue?" -> other, 0.97 (a question)
-A message that acknowledges the pause and plainly says to go on is a clear "continue": give it 0.95 or more.
+A message that acknowledges the pause and plainly says to go on is a clear "continue", also when it adds what to do next, old work or new: give it 0.95 or more.
 Reply with JSON only: {"intent": "continue" | "other", "confidence": <0-1>, "reason": "<why>"}`
 
 export const intentPrompt = (text, p, now) =>
-  `Pause: 5h usage ${p.win.percentUsed}% reached the ${p.rule.at}% pause rule (${resetText(p.win.resetsAt, now)}).\n` +
+  `Pause: ${p.compact ? `${p.left}% left until auto-compact` : `5h usage ${p.win.percentUsed}%`} reached the ${p.rule.at}% pause rule${p.compact ? '' : ` (${resetText(p.win.resetsAt, now)})`}.\n` +
   `Message:\n<<<\n${text}\n>>>`
 
 // The verdict in a completion's result, or undefined when there is none to trust (no answer, unreadable, wrong shape):
