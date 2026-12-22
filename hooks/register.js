@@ -162,8 +162,8 @@ const checkContext = ($, free, fresh) => (checking = checking.catch(() => {}).th
 
 async function readContext($, free, fresh) {
   if (fresh || free.context.tokens !== roomTokens) {
-    roomTokens = free.context.tokens
     room = reading((await $.session.usage({ breakdown: 'summary' })).context)
+    roomTokens = free.context.tokens // only now: a reading that failed is taken again at the next call
     await handOver($).catch(() => {})
   }
   const { left } = room

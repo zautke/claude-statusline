@@ -20,7 +20,7 @@ function world(on: any, init: any = {}): any {
   on('session.id', () => ({ value: 's1' }))
   on('command.register', () => ({ value: undefined }))
   on('process.run', ($: any, e: any) => { w.runs.push(e); return { value: { exitCode: w.exit, stdout: '', stderr: 'boom', isStdoutTruncated: false, isStderrTruncated: false } } })
-  on('session.usage', async ($: any, e: any) => { if (e?.breakdown && w.gate) await w.gate; return { value: { startedAt: 0, context: context(e), rateLimits: rateLimits() } } })
+  on('session.usage', async ($: any, e: any) => { if (e?.breakdown && w.gate) await w.gate; if (e?.breakdown && w.broken) { w.broken = false; return { deny: 'unreadable' } } return { value: { startedAt: 0, context: context(e), rateLimits: rateLimits() } } })
   on('fs.read', () => (w.config === undefined ? { deny: 'ENOENT' } : { value: w.config }))
   on('fs.write', ($: any, e: any) => { w.files[norm(e.path)] = e.text; return { value: undefined } })
   on('fs.remove', ($: any, e: any) => { delete w.files[norm(e.path)]; return { value: undefined } })
@@ -115,6 +115,14 @@ test('a call that overlaps the reading which crosses the rule waits for it, and 
   open()
   expect((await first).deny).toMatch(/^COMPACT PAUSE/)
   expect((await second).deny).toMatch(/^COMPACT PAUSE/)
+})
+
+test('a reading that fails is taken again at the next call, not replaced by the old one', async ($, on) => {
+  const w = world(on)
+  await start($); await bash($)
+  w.used = 94; w.broken = true
+  await bash($)
+  expect((await bash($)).deny).toMatch(/^COMPACT PAUSE/)
 })
 
 test('a vague prompt is held, a go-ahead resumes, and the rule stays quiet until there is room again', async ($, on) => {
