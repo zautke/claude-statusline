@@ -7,6 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.6.4] - 2026-12-21
+
+### Fixed
+
+- The ctx percentage is again `total_input_tokens` as a share of `context_window_size`, so `used/total (N%)` agrees with itself: since Claude Code 2.1.336 `used_percentage` is measured against the auto-compact window and showed 88% beside 352.9K/1M (`fix/ctx-pct-full-window`)
+  - 179 · [ee0a2d9](https://github.com/zautke/claude-statusline/commit/ee0a2d9e95f577f239ce710c625597cf86419619) docs(changelog): task bullet for fix/ctx-pct-full-window
+  - 180 · [aae8932](https://github.com/zautke/claude-statusline/commit/aae8932578f1da031dc0a1d0b4071e69ab1d4620) fix(statusline): ctx percentage is total_input_tokens of context_window_size
+
 ## [3.6.3] - 2026-12-20
 
 ### Fixed
@@ -182,7 +190,8 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.3...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/v3.6.4...HEAD
+[3.6.4]: https://github.com/zautke/claude-statusline/releases/tag/v3.6.4
 [3.6.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...claude-statusline@3.6.3
 [3.6.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...claude-statusline@3.6.2
 [3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
