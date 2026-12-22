@@ -11,7 +11,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ### Added
 
-- Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires and narrows in five steps (`feat/compact-guard-and-label`)
+- Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires (`left before compact @ 367.0K`) and narrows in five steps (`feat/compact-guard-and-label`)
   - 202 · [1453b63](https://github.com/zautke/claude-statusline/commit/1453b6308a2c4facf1420f505ff83d108acf86ce) docs(changelog): task bullet for feat/compact-guard-and-label
   - 203 · [0535bfc](https://github.com/zautke/claude-statusline/commit/0535bfca6d030e111c6e9833c5f9fc4ef587e25f) docs(changelog): correct 3.7.0 to 3.7.2 entries
   - 204 · [0e12a8d](https://github.com/zautke/claude-statusline/commit/0e12a8d6aa75263b0d5c57ea130d6ae9f53c3a2b) feat(guard): compact guard freezes, instructs or runs a script before auto-compact
@@ -21,6 +21,8 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 209 · [2138091](https://github.com/zautke/claude-statusline/commit/21380918106f77e32de0f641d07d1562d1aa8675) docs(changelog): resume check and hue test in 3.7.3
   - 210 · [5a8465d](https://github.com/zautke/claude-statusline/commit/5a8465d43a6451be1a28794b96a23fb551682d2a) test: help pages in one assertion, fewer hue renders
   - 211 · [31dea8a](https://github.com/zautke/claude-statusline/commit/31dea8a9f0b39fb277b35344bf85f0b57381ea6a) fix(guard): a failed context reading is taken again at the next call
+  - 212 · [94dff9d](https://github.com/zautke/claude-statusline/commit/94dff9df8c51bedf2d6470f44eabca878544c9fa) docs(changelog): failed reading fix in 3.7.3
+  - 213 · [e3c635e](https://github.com/zautke/claude-statusline/commit/e3c635e0a0e331d62c0ef901b67648d2c285e75e) feat(statusline): the compact label reads "left before compact @ 367.0K"
 
 ### Removed
 
