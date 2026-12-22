@@ -50,7 +50,7 @@ if (Test-Path -LiteralPath $configPath) {
     try {
         $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
         # All-or-nothing, as in the Bash renderer: any invalid fit field rejects the whole file.
-        $knownLadder = @('resets','disk_label','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','seven_segment','five_segment')
+        $knownLadder = @('resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
         function Test-Int($v) { return ($v -is [int] -or $v -is [long]) }
         if ($null -ne $cfg.fit) {
             if ($cfg.fit -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid fit' }
@@ -62,7 +62,7 @@ if (Test-Path -LiteralPath $configPath) {
             if ($null -ne $cfg.fit.reserve -and ($cfg.fit.reserve -lt 0 -or $cfg.fit.reserve -gt 200)) { throw 'invalid fit.reserve' }
             if ($null -ne $cfg.fit.min_bar_cells -and ($cfg.fit.min_bar_cells -lt 1 -or $cfg.fit.min_bar_cells -gt 128)) { throw 'invalid fit.min_bar_cells' }
         }
-        $knownSegments = @('model', 'profile', 'cwd', 'context', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
+        $knownSegments = @('model', 'profile', 'cwd', 'context', 'compact', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
         if ($null -ne $cfg.segments) {
             $seg = $cfg.segments
             if ($seg -isnot [array] -or @($seg | Where-Object { $_ -isnot [string] -or $_ -cnotin $knownSegments }).Count -gt 0 -or
@@ -77,6 +77,7 @@ if (Test-Path -LiteralPath $configPath) {
             foreach ($p in $cfg.widths.PSObject.Properties) { if (-not (Test-Int $p.Value) -or $p.Value -lt 1 -or $p.Value -gt 128) { throw 'invalid widths' } }
         }
         if ($null -ne $cfg.resets -and $cfg.resets -isnot [bool]) { throw 'invalid resets' }
+        if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
         if ($null -ne $cfg.fable.max_stale_seconds -and $cfg.fable.max_stale_seconds -lt 60) { throw 'invalid fable.max_stale_seconds' }
@@ -91,9 +92,9 @@ if (Test-Path -LiteralPath $configPath) {
 $resetsMode = 'clock'
 if ($cfg) { if ($cfg.resets -eq $false) { $resetsMode = 'off' } elseif ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format } }
 # Labels, bar widths and segment order, as in the Bash renderer ($cfg is $null when the file is absent or invalid).
-$L = @{ context = 'ctx'; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
-$Wd = @{ context = 12; disk = 12; tmp = 15; five_hour = 12; seven_day = 12; fable = 12 }
-$segList = @('model', 'profile', 'cwd', 'context', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
+$L = @{ context = 'ctx'; compact = 'compact'; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
+$Wd = @{ context = 12; compact = 12; disk = 12; tmp = 15; five_hour = 12; seven_day = 12; fable = 12 }
+$segList = @('model', 'profile', 'cwd', 'context', 'compact', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
 if ($cfg) {
     if ($cfg.labels) { foreach ($p in $cfg.labels.PSObject.Properties) { $L[$p.Name] = [string]$p.Value } }
     if ($cfg.widths) { foreach ($p in $cfg.widths.PSObject.Properties) { $Wd[$p.Name] = [int]$p.Value } }
@@ -330,6 +331,45 @@ if ($null -ne $usedPct -and $ctxSize -gt 0) {
     $ctxUsed1 = Format-Tokens $totalIn 1; $ctxUsed0 = Format-Tokens $totalIn 0
     $ctxTotal1 = Format-Tokens $ctxSize 1; $ctxTotal0 = Format-Tokens $ctxSize 0
 }
+# ---- compact slot: share of the context used before auto-compact fires (100 = it fires) ----
+# Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
+# autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
+$compactOn = $true; $compactPct = $null
+if ($env:DISABLE_COMPACT -in '1', 'true', 'yes', 'on' -or $env:DISABLE_AUTO_COMPACT -in '1', 'true', 'yes', 'on') { $compactOn = $false }
+else {
+    $projectDir = $j.workspace.project_dir ?? $j.cwd ?? $PWD.Path
+    foreach ($file in "$projectDir/.claude/settings.local.json", "$projectDir/.claude/settings.json", (Join-Path $configDir 'settings.json')) {
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        # -AsHashtable: settings may hold keys that differ only in case, which a PSCustomObject rejects.
+        try { $value = (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable)['autoCompactEnabled'] } catch { continue }
+        if ($value -is [bool]) { $compactOn = $value; break }
+    }
+}
+# Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
+# itself. Windows are round numbers, so take the roundest one that yields this percentage. Compaction fires
+# COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
+# window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
+function Get-FloorDiv([long]$a, [long]$b) { return [long][math]::Floor([decimal]$a / $b) }
+if ($compactOn -and $null -ne $usedPct) {
+    $p = [long][math]::Round([double]$usedPct); $compactPct = 0
+    if ($p -gt 0 -and $inTok -gt 0) {
+        foreach ($step in 100000, 50000, 10000, 5000, 1000, 1) {
+            $window = (Get-FloorDiv ((Get-FloorDiv ($inTok * 100) $p) + (Get-FloorDiv $step 2)) $step) * $step
+            if ($window -le 0) { continue }
+            if ((Get-FloorDiv ($inTok * 200 + $window) (2 * $window)) -eq $p) { break }
+        }
+        $trigger = $window - $COMPACT_RESERVE_TOKENS - $COMPACT_MARGIN_TOKENS
+        $override = 0
+        if ($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [int]::TryParse($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, [ref]$override) -and $override -ge 1 -and $override -le 100) {
+            $trigger = [math]::Min($trigger, (Get-FloorDiv (($window - $COMPACT_RESERVE_TOKENS) * $override) 100))
+        }
+        # Round what is left, as Claude Code does, so the two always add up to 100.
+        if ($trigger -le 0) { $compactPct = [int]$p } elseif ($totalIn -ge $trigger) { $compactPct = 100 }
+        else { $compactPct = [int](100 - (Get-FloorDiv (($trigger - $totalIn) * 200 + $trigger) (2 * $trigger))) }
+    }
+}
+# displayCompactionWhenAutoIsOff=false: the slot leaves the list before any layout work.
+if (-not $compactOn -and $cfg -and $cfg.displayCompactionWhenAutoIsOff -eq $false) { $segList = @($segList | Where-Object { $_ -ne 'compact' }) }
 $diskPct = $null; $tmpPct = $null
 if ($IsWindows) {
     $drive = Get-PSDrive C -ErrorAction SilentlyContinue
@@ -375,7 +415,7 @@ $fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h'
 $sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-$defaultLadder = @('resets','disk_label','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','seven_segment','five_segment')
+$defaultLadder = @('resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
 $ladder = $defaultLadder; $fitRows = 1
 if ($cfg) {
     if ($cfg.fit.ladder -is [array]) { $ladder = @($cfg.fit.ladder) }
@@ -406,6 +446,14 @@ function Build {
                     if (-not $F['ctx_no_total']) { $bot += "${C_VAL}$($bot ? '/' : '')${total}${R}" }
                     $bot += ($bot ? ' ' : '') + (Get-Paren (Format-PctText $ctxPct))
                 } else { $top = Add-Bar $top (Get-FitBar 0 $Wd['context']) }
+            }
+            'compact' {
+                # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
+                if ($F['compact_segment'] -or ($F['compact_label'] -and -not $compactOn)) { continue }
+                if (-not $F['compact_label']) { $top = "${C_LABEL}$($F['compact_short'] -and $L['compact'].Length -gt 3 ? 'cpt' : $L['compact'])${R}" }
+                if (-not $compactOn) { $bot = Get-Paren "${C_VAL}OFF${R}" }
+                elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar $compactPct $Wd['compact']); $bot = Get-Paren (Format-PctText $compactPct) }
+                else { $top = Add-Bar $top (Get-FitBar 0 $Wd['compact']) }
             }
             { $_ -in 'disk', 'tmp' } {
                 if ($s -eq 'disk') { $pct = $diskPct; $free1 = $diskFree1; $free0 = $diskFree0 } else { $pct = $tmpPct; $free1 = $tmpFree1; $free0 = $tmpFree0 }
@@ -477,6 +525,7 @@ if (Try-Layouts) { Emit }
 $widths = @(foreach ($s in $segList) {
     switch ($s) {
         'context' { $Wd['context'] }
+        'compact' { if ($compactOn) { $Wd['compact'] } }
         'disk' { if ($null -ne $diskPct) { $Wd['disk'] } }
         'tmp' { if ($null -ne $tmpPct) { $Wd['tmp'] } }
         'five_hour' { if ($null -ne $fivePct) { $Wd['five_hour'] } }

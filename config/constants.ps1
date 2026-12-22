@@ -65,3 +65,8 @@ $RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC = 25340230074
 # Click-link profile: a config dir whose last component is .claude-<name> (directly under HOME) passes <name> as the
 # link's profile parameter. Group 1 is the name.
 $CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN = '^\.claude-([A-Za-z0-9._-]+)$'
+
+# Auto-compact fires this far below the auto-compact window: the summary reserve plus a margin (33K in all). Measured
+# 2026-12-21 on Claude Code 2.1.354 at 100K, 120K and 200K windows against its own "N% until auto-compact".
+$COMPACT_RESERVE_TOKENS = 20000
+$COMPACT_MARGIN_TOKENS = 13000

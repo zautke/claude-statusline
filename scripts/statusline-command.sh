@@ -25,12 +25,12 @@ config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 config_file=$config_dir/statusline.json
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline
 cache_file=$cache_dir/fable.json
-default_segments='["model","profile","cwd","context","disk","tmp","five_hour","seven_day","fable"]'
+default_segments='["model","profile","cwd","context","compact","disk","tmp","five_hour","seven_day","fable"]'
 
 valid_config() {
   [[ -r "$config_file" ]] || return 1
   jq -e '
-    def known: ["model","profile","cwd","context","disk","tmp","five_hour","seven_day","fable"];
+    def known: ["model","profile","cwd","context","compact","disk","tmp","five_hour","seven_day","fable"];
     (.segments // known) as $s |
     ($s|type)=="array" and ($s|all(type=="string" and IN(known[]))) and (($s|unique|length)==($s|length)) and
     ((.labels//{})|to_entries|all(.value|type=="string")) and
@@ -38,8 +38,8 @@ valid_config() {
     ((.fit|if .==null then {} else . end)|type=="object") and
     ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 5 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
     ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and
-    ((.resets|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
-    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("resets","disk_label","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","seven_segment","five_segment"))) and
+    ((.resets|if .==null then true else . end)|type=="boolean") and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
+    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
     ((.fable.refresh_seconds//600)>=60) and ((.fable.max_stale_seconds//86400)>=60)
   ' "$config_file" >/dev/null 2>&1
 }
@@ -230,14 +230,53 @@ if [[ -r $cache_file ]]; then at=$(jq -r '.fetched_at//0' "$cache_file" 2>/dev/n
 # ---- values and labels, computed once (the fit loop below must not fork) ----
 segments=$default_segments; [[ -n $cfg ]]&&segments=$(jq -c '.segments//$d' --argjson d "$default_segments" "$cfg")
 seg_list=(); while IFS= read -r s; do seg_list+=("$s"); done < <(jq -r '.[]'<<<"$segments")
-L_ctx=$(get_label context ctx) L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
-W_ctx=$(get_width context 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 15) W_five=$(get_width five_hour 12) W_seven=$(get_width seven_day 12) W_fable=$(get_width fable 12)
+L_ctx=$(get_label context ctx) L_compact=$(get_label compact compact) L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
+W_ctx=$(get_width context 12) W_compact=$(get_width compact 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 15) W_five=$(get_width five_hour 12) W_seven=$(get_width seven_day 12) W_fable=$(get_width fable 12)
 profile=${CLAUDE_PROFILE:-}; if [[ -z $profile && -n ${CLAUDE_CONFIG_DIR:-} ]]; then _b=${CLAUDE_CONFIG_DIR##*/}; [[ $_b == .claude-* ]]&&profile=${_b#.claude-}; fi
 cwd=${PWD/#$HOME/\~}; ((${#cwd}>30))&&cwd="…/$(basename "$(dirname "$PWD")")/$(basename "$PWD")"
 ctx_pct=; ctx_used1= ctx_used0= ctx_total1= ctx_total0=
 # The percentage is total_input_tokens of context_window_size, rounded half up, so it shares the printed total. Claude Code's
 # used_percentage is measured against the auto-compact window since 2.1.336 (88% beside 352.9K/1M); it only gates the segment.
 if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(((in_tok*200+ctx)/(2*ctx))); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
+# ---- compact slot: share of the context used before auto-compact fires (100 = it fires) ----
+# Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
+# autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
+env_on() { case ${1:-} in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) return 0;; esac; return 1; }
+compact_on=1 compact_pct=
+if env_on "${DISABLE_COMPACT:-}" || env_on "${DISABLE_AUTO_COMPACT:-}"; then compact_on=0
+else
+  project_dir=$(jq -r '.workspace.project_dir//.cwd//empty' <<<"$input"); [[ -n $project_dir ]]||project_dir=$PWD
+  for _f in "$project_dir/.claude/settings.local.json" "$project_dir/.claude/settings.json" "$config_dir/settings.json"; do
+    [[ -r $_f ]]||continue
+    _v=$(jq -r '.autoCompactEnabled|if type=="boolean" then tostring else "" end' "$_f" 2>/dev/null)
+    [[ -n $_v ]]&&{ [[ $_v == false ]]&&compact_on=0; break; }
+  done
+fi
+# Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
+# itself. Windows are round numbers, so take the roundest one that yields this percentage. Compaction fires
+# COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
+# window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
+if ((compact_on)) && [[ $used != null ]]; then
+  _p=$(printf '%.0f' "$used"); compact_pct=0
+  if ((_p>0&&in_tok>0)); then
+    for _s in 100000 50000 10000 5000 1000 1; do
+      window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((window>0))||continue
+      (((in_tok*200+window)/(2*window)==_p))&&break
+    done
+    trigger=$((window-COMPACT_RESERVE_TOKENS-COMPACT_MARGIN_TOKENS))
+    _o=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
+    if [[ $_o =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_o>=1&&10#$_o<=100)); then
+      _o=$(((window-COMPACT_RESERVE_TOKENS)*10#$_o/100)); ((_o<trigger))&&trigger=$_o
+    fi
+    # Round what is left, as Claude Code does, so the two always add up to 100.
+    if ((trigger<=0)); then compact_pct=$_p; elif ((total_in>=trigger)); then compact_pct=100
+    else compact_pct=$((100-((trigger-total_in)*200+trigger)/(2*trigger))); fi
+  fi
+fi
+# displayCompactionWhenAutoIsOff=false: the slot leaves the list before any layout work.
+if ((!compact_on)) && [[ -n $cfg && $(jq -r '.displayCompactionWhenAutoIsOff==false' "$cfg") == true ]]; then
+  _l=(); for s in ${seg_list[@]+"${seg_list[@]}"}; do [[ $s == compact ]]||_l+=("$s"); done; seg_list=(${_l[@]+"${_l[@]}"})
+fi
 disk_pct= disk_free1= disk_free0=
 _x=$(df -k / 2>/dev/null|tail -1); if [[ -n $_x ]]; then _t=$(awk '{print $2}'<<<"$_x"); _a=$(awk '{print $4}'<<<"$_x"); if ((_t>0)); then disk_pct=$(((_t-_a)*100/_t)); disk_free1=$(fmt_bytes $((_a*1024)) 1); disk_free0=$(fmt_bytes $((_a*1024)) 0); fi; fi
 tmp_pct= tmp_free1= tmp_free0=
@@ -265,7 +304,7 @@ reset_tail() { TAIL=; [[ $resets_mode != off && -n $1 ]]&&TAIL=" $value_color$1$
 reset_tail "$five_reset"; five_tail=$TAIL; reset_tail "$seven_reset"; seven_tail=$TAIL
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-default_ladder='resets disk_label ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label seven_segment five_segment'
+default_ladder='resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
 ladder=$default_ladder; [[ -n $cfg ]]&&ladder=$(jq -r --arg d "$default_ladder" '(.fit.ladder // ($d|split(" ")))|join(" ")' "$cfg")
 fit_rows=$(get_cfg '.fit.rows' '1')
 # Ladder flags live in one space-delimited string (Bash 3.2 has no associative arrays): F=" a b ".
@@ -278,7 +317,7 @@ pct_paren() { pct_text "$1"; [[ -n ${2:-} ]]&&PCT=$2$PCT$link_close; paren "$PCT
 build() {
   local s top bot used total pct free1 free0 L W
   seg_top=() seg_bot=()
-  for s in "${seg_list[@]}"; do
+  for s in ${seg_list[@]+"${seg_list[@]}"}; do
     top= bot=
     case $s in
       model) top="$model_color$model$reset" ;;
@@ -293,6 +332,14 @@ build() {
           [[ $F == *" ctx_no_total "* ]]||bot+="$value_color${bot:+/}$total$reset"
           pct_paren "$ctx_pct"; bot+=${bot:+ }$P
         else bar 0 "$W_ctx"; top+=${BAR:+${top:+ }$BAR}; fi ;;
+      compact)
+        # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
+        [[ $F != *" compact_segment "* ]]||continue
+        if [[ $F == *" compact_label "* ]]; then ((compact_on))||continue
+        elif [[ $F == *" compact_short "* && ${#L_compact} -gt 3 ]]; then top="${label_color}cpt$reset"; else top="$label_color$L_compact$reset"; fi
+        if ((!compact_on)); then paren "${value_color}OFF$reset"; bot=$P
+        elif [[ -n $compact_pct ]]; then bar "$compact_pct" "$W_compact"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$compact_pct"; bot=$P
+        else bar 0 "$W_compact"; top+=${BAR:+${top:+ }$BAR}; fi ;;
       disk|tmp)
         if [[ $s == disk ]]; then pct=$disk_pct free1=$disk_free1 free0=$disk_free0 L=$L_disk W=$W_disk; else pct=$tmp_pct free1=$tmp_free1 free0=$tmp_free0 L=$L_tmp W=$W_tmp; fi
         [[ -n $pct ]]||continue
@@ -340,7 +387,7 @@ budget=$((COLUMNS-STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS-fit_reserve)); ((budg
 try_layouts&&emit
 # Stage 2: shrink bars uniformly. Walk the shared ratio down one cell at a time (stacked cells are bounded by their
 # value row, so a bar cell does not always buy a column) and stop at the first ratio that fits or breaks the floor.
-widths=; for s in "${seg_list[@]}"; do case $s in context)widths+=" $W_ctx";; disk)[[ -n $disk_pct ]]&&widths+=" $W_disk";; tmp)[[ -n $tmp_pct ]]&&widths+=" $W_tmp";; five_hour)[[ -n $five_pct ]]&&widths+=" $W_five";; seven_day)[[ -n $seven_pct ]]&&widths+=" $W_seven";; fable)widths+=" $W_fable";; esac; done
+widths=; for s in ${seg_list[@]+"${seg_list[@]}"}; do case $s in context)widths+=" $W_ctx";; compact)((compact_on))&&widths+=" $W_compact";; disk)[[ -n $disk_pct ]]&&widths+=" $W_disk";; tmp)[[ -n $tmp_pct ]]&&widths+=" $W_tmp";; five_hour)[[ -n $five_pct ]]&&widths+=" $W_five";; seven_day)[[ -n $seven_pct ]]&&widths+=" $W_seven";; fable)widths+=" $W_fable";; esac; done
 total=0; for w in $widths; do total=$((total+w)); done
 # Largest shared ratio in [floor, full] whose layout fits; fits is monotonic in the ratio, so binary search.
 shrink_layout() { # $1 = flat|stacked. Sets scale and rows on success.
