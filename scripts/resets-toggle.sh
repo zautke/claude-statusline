@@ -7,13 +7,14 @@ set -u
 
 Usage() {
   cat <<'EOF'
-Usage: resets-toggle.sh -g|--get | -s|--set on|off|toggle | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
+Usage: resets-toggle.sh -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
 
   -g, --get                    Print the current state.
   -s, --set on|off|toggle      Show, hide or toggle the reset times.
+  -t, --slot 5h|7d             With --set: only this slot. Without it, both (toggle hides both if either shows).
   -f, --format clock|countdown Pick the format (also shows the reset times).
   -y, --sync                   Reconcile settings.json refreshInterval with statusline.json; silent.
-  -u, --url <uri>              Toggle from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
+  -u, --url <uri>              Toggle one slot from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
   -h, --help                   Show help.
 
 Config dir: CLAUDE_CONFIG_DIR, else ~/.claude; a --url profile selects ~/.claude-<name>.
@@ -29,7 +30,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$root/config/load-identity.sh"
 load_identity "$root/config/identity.env"
 
-action= value= n=0
+action= value= slot= n=0
 while (($#)); do
   case "$1" in
     -h|--help) Usage; exit 0 ;;
@@ -39,11 +40,12 @@ while (($#)); do
       [[ $# -ge 2 ]] || usage_fail
       case "$1" in -s|--set) action=set ;; -f|--format) action=format ;; *) action=url ;; esac
       value=$2; shift ;;
+    -t|--slot) [[ $# -ge 2 && $2 =~ ^(5h|7d)$ && -z $slot ]] || usage_fail; slot=$2; shift 2; continue ;;
     *) usage_fail ;;
   esac
   n=$((n + 1)); shift
 done
-[[ $n -eq 1 ]] || usage_fail
+[[ $n -eq 1 && ( -z $slot || $action == set ) ]] || usage_fail
 case "$action:$value" in set:on|set:off|set:toggle|format:clock|format:countdown|get:|sync:|url:*) ;; *) usage_fail ;; esac
 
 cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
@@ -65,11 +67,11 @@ atomic_write() {
   mv -f "$tmp" "$dst" || { rm -f "$tmp"; return 1; }
 }
 
-# ---- --url: validate, then run --set toggle against the URL's profile and log the outcome ----
+# ---- --url: validate, then run --set toggle for its slot against the URL's profile and log the outcome ----
 if [[ $action == url ]]; then
   case "$value" in *$'\r'*|*$'\n'*) printf 'resets-toggle.sh: invalid URL\n' >&2; exit 2 ;; esac
   [[ $value =~ $RESETS_TOGGLE_URL_SCHEME_TOGGLE_SLOT_5H_OR_7D_OPTIONAL_PROFILE_FULL_MATCH ]] || { printf 'resets-toggle.sh: invalid URL\n' >&2; exit 2; }
-  # The slot (group 1) is validated only; the toggle is global.
+  slot=${BASH_REMATCH[1]}
   profile=${BASH_REMATCH[2]#&profile=}
   # The renderer drops the profile only for ~/.claude; the handler's own CLAUDE_CONFIG_DIR is not the session's.
   cfg=$HOME/.claude
@@ -77,7 +79,7 @@ if [[ $action == url ]]; then
     cfg=$HOME/.claude-$profile
     [[ $profile != *..* && -d $cfg ]] || { printf 'resets-toggle.sh: no such profile directory\n' >&2; exit 2; }
   fi
-  { err=$(CLAUDE_CONFIG_DIR=$cfg "$BASH" "${BASH_SOURCE[0]}" --set toggle 2>&1 1>&3 3>&-); rc=$?; } 3>&1
+  { err=$(CLAUDE_CONFIG_DIR=$cfg "$BASH" "${BASH_SOURCE[0]}" --set toggle --slot "$slot" 2>&1 1>&3 3>&-); rc=$?; } 3>&1
   [[ -n $err ]] && printf '%s\n' "$err" >&2
   tail_text=$(printf '%s' "$err" | tr '\r\n' '  ')
   ((${#tail_text} > 200)) && tail_text=${tail_text:${#tail_text}-200}
@@ -97,21 +99,31 @@ if [[ -e $sl ]]; then
 else
   current='{}'
 fi
-case "$action:$value" in
-  set:on) filter='.resets = true' ;;
-  set:off) filter='.resets = false' ;;
-  set:toggle) filter='.resets = (.resets == false)' ;;
-  format:*) filter='.resets = true | .resets_format = $f' ;;
+# .resets is a boolean for both slots, or {"five_hour": …, "seven_day": …}; a missing key means shown.
+defs='def on($k): if (.resets | type) == "object" then .resets[$k] != false else .resets != false end;
+  def put($a; $b): .resets = (if $a == $b then $a else {five_hour: $a, seven_day: $b} end); '
+case "$action:$value:$slot" in
+  set:on:) filter='put(true; true)' ;;
+  set:off:) filter='put(false; false)' ;;
+  set:toggle:) filter='((on("five_hour") or on("seven_day")) | not) as $v | put($v; $v)' ;;
+  set:on:5h) filter='put(true; on("seven_day"))' ;;
+  set:off:5h) filter='put(false; on("seven_day"))' ;;
+  set:toggle:5h) filter='put(on("five_hour") | not; on("seven_day"))' ;;
+  set:on:7d) filter='put(on("five_hour"); true)' ;;
+  set:off:7d) filter='put(on("five_hour"); false)' ;;
+  set:toggle:7d) filter='put(on("five_hour"); on("seven_day") | not)' ;;
+  format:*) filter='put(true; true) | .resets_format = $f' ;;
   *) filter='.' ;;
 esac
-next=$(jq --arg f "$value" "$filter" <<<"$current")
+next=$(jq --arg f "$value" "$defs$filter" <<<"$current")
 changed=0
 if [[ $next != "$current" || ! -e $sl ]] && [[ $filter != . ]]; then
   mkdir -p "${sl%/*}" && atomic_write "$sl" "$next" || { printf 'resets-toggle.sh: cannot write %s\n' "$sl" >&2; exit 1; }
   changed=1
 fi
 # Booleans are read without jq //, which treats false as absent.
-state=$(jq -r 'if .resets == false then "off" elif .resets_format == "countdown" then "countdown" else "clock" end' <<<"$next")
+read -r state five seven < <(jq -r "$defs"'(if on("five_hour") then "on" else "off" end) as $a | (if on("seven_day") then "on" else "off" end) as $b
+  | "\(if $a == "off" and $b == "off" then "off" elif .resets_format == "countdown" then "countdown" else "clock" end) \($a) \($b)"' <<<"$next")
 
 # ---- settings.json: refreshInterval for the countdown, plus a nonce bump when statusline.json changed ----
 unowned=0
@@ -148,10 +160,11 @@ if [[ $action != get ]]; then
 fi
 
 [[ $action == sync ]] && exit 0
+what='Reset times on'; [[ $five == "$seven" ]] || what="5h reset time $five, 7d $seven"
 case $state in
   off) msg='Reset times off.' ;;
-  clock) msg='Reset times on (clock).' ;;
-  *) msg="Reset times on (countdown); status line refreshes every ${ri}s." ;;
+  clock) msg="$what (clock)." ;;
+  *) msg="$what (countdown); status line refreshes every ${ri}s." ;;
 esac
 ((unowned)) && [[ $action != get ]] && msg+=" statusLine is not $PLUGIN_NAME's; set statusLine.refreshInterval ≤ $ri yourself to keep the countdown current."
 printf '%s\n' "$msg"

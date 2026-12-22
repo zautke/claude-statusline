@@ -4,15 +4,17 @@
 # Plugin version: plain SemVer MAJOR.MINOR.PATCH, the format Claude Code marketplaces expect. External mandate overrides
 # the org 4-part stamp (kb protocols/release/protocol-org-wide-branch-and-version-policy-development-and-main, addendum 2026-10-16).
 PLAIN_SEMVER_MAJOR_DOT_MINOR_DOT_PATCH_DIGITS_ONLY='^[0-9]+\.[0-9]+\.[0-9]+$'
+# Task-branch form of the plugin version: build-stamp adds the commit number as SemVer build metadata (3.6.0+12).
+SEMVER_MAJOR_DOT_MINOR_DOT_PATCH_OPTIONAL_PLUS_BUILD_NUMBER='^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$'
 
 # Redraw nonce appended to statusLine.command by the resets toggle, e.g. " # bsl-cols=120".
 NONCE_SUFFIX_SPACE_HASH_BSL_COLS_EQUALS_DIGITS_AT_END=' # bsl-cols=[0-9]+$'
 
-# Drift session id: letters, digits, dot, underscore, hyphen only (no separators, no traversal).
-SESSION_ID_ONLY_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN='^[A-Za-z0-9._-]+$'
-
 # Count argument such as --recent 10.
 NON_NEGATIVE_INTEGER_DIGITS_ONLY='^[0-9]+$'
+
+# A Claude Code session id, used as a file name in the cache.
+SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY='^[A-Za-z0-9_-]+$'
 
 # A statusLine.command this plugin owns: one of its renderer, dispatcher or launcher scripts, under the
 # current name or the legacy braisenly-statusline name (so old installs migrate).
@@ -35,12 +37,6 @@ ANSI_ESCAPE_SEQUENCE_START=$'\033\\['
 
 # Test masking: the number in the disk segment (free space moves between renders on a busy machine).
 DISK_SEGMENT_NUMBER_INTEGER_WITH_OPTIONAL_ONE_DECIMAL='[0-9]+([.][0-9])?'
-
-# Reset times on the 5h/7d slots: the reset glyph, and the 2-cell click hint (U+229F/U+229E then U+25C2) shown
-# while reset text is on or off.
-RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW='↻'
-RESETS_CLICK_GLYPH_SHOWN_SQUARED_MINUS_THEN_LEFT_POINTING_SMALL_TRIANGLE='⊟◂'
-RESETS_CLICK_GLYPH_HIDDEN_SQUARED_PLUS_THEN_LEFT_POINTING_SMALL_TRIANGLE='⊞◂'
 
 # Fixed day codes for the 7d clock format, indexed Sunday = 0 through Saturday = 6 (no locale).
 WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa=(Su M T W R F Sa)
@@ -70,3 +66,30 @@ RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC=253402300740
 # Click-link profile: a config dir whose last component is .claude-<name> (directly under HOME) passes <name> as the
 # link's profile parameter. Group 1 is the name.
 CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN='^\.claude-([A-Za-z0-9._-]+)$'
+
+# Auto-compact fires this far below the auto-compact window: the summary reserve plus a margin (33K in all). Measured
+# 2026-12-21 on Claude Code 2.1.354 at 100K, 120K and 200K windows against its own "N% until auto-compact".
+COMPACT_RESERVE_TOKENS=20000
+COMPACT_MARGIN_TOKENS=13000
+
+# Ring indicators (style "ring", ring.mode). slice8: Nerd Fonts v3 md-circle_outline (0 %) then md-circle_slice_1..8, one
+# cell each, needs a Nerd Font. unicode: circle, quarter, half, three quarters, full (U+25CB U+25D4 U+25D1 U+25D5 U+25CF),
+# one cell each, in Cascadia Mono. lab5: remainder at base + p (grey) then arc at base + p (heat colour), two cells, needs
+# the laboratory font Statusline Rings Lab5.
+RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8=(0xF0766 0xF0A9E 0xF0A9F 0xF0AA0 0xF0AA1 0xF0AA2 0xF0AA3 0xF0AA4 0xF0AA5)
+RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL=(0x25CB 0x25D4 0x25D1 0x25D5 0x25CF)
+RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000=0xFF000
+RING_LAB5_ARC_BASE_CODE_POINT_U_FF080=0xFF080
+# color: Lab5's ring as one colour glyph for Windows Terminal, both colours in the font (lab/radial/mkwin.py).
+# shellcheck disable=SC2034 # read by the PowerShell renderer only; kept in both for parity
+RING_COLOR_FONT_FAMILY='Statusline Rings Win'
+RING_COLOR_FILL_BASE_CODE_POINT_U_FF100=0xFF100
+RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180=0xFF180
+
+# Windows Terminal font.face families that carry the Nerd Fonts glyphs: "<name> Nerd Font[ Mono| Propo]" or the short
+# "<name> NF", "<name> NFM", "<name> NFP". Used by ring.mode auto (statusline-command.ps1 only; kept here for parity).
+WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP='(Nerd Font|(^|[^A-Za-z0-9])NF[MP]?([^A-Za-z0-9]|$))'
+
+# Path of a packaged Windows Terminal: the package name (WindowsTerminal, WindowsTerminalPreview, …) and the publisher id,
+# which together name its settings folder. Used by ring.mode auto (statusline-command.ps1 only; kept in both for parity).
+WT_PACKAGED_EXE_PATH_WINDOWSAPPS_PACKAGE_NAME_THEN_PUBLISHER_ID='WindowsApps[\\/](Microsoft\.WindowsTerminal[A-Za-z]*)_[^\\/]*__([a-z0-9]+)[\\/]'

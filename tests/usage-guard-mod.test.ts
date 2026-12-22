@@ -1,0 +1,283 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const RESET = new Date(Date.now() + 2 * 3600e3).toISOString()
+type World = { pct?: number; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
+
+// Stubs everything beneath the mod: usage, config file, notices, toasts, the prompt and tool bottoms.
+function world(on: any, init: { pct?: number; config?: string; env?: Record<string, string>; configPath?: string; verdict?: any } = {}): World {
+  const w: World = { ...init, appends: [], toasts: [], aborts: [], prompts: [], judged: [] }
+  const rateLimits = () => (w.pct === undefined ? [] : [
+    { kind: 'five_hour', percentUsed: w.pct, resetsAt: RESET },
+    { kind: 'seven_day', percentUsed: 41 },
+  ])
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: undefined }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: rateLimits() } }))
+  on('fs.read', ($: any, e: any) => (w.config === undefined || (init.configPath && !e.path.replace(/\\/g, "/").endsWith(init.configPath)) ? { deny: 'ENOENT' } : { value: w.config }))
+  on('session.append', ($: any, e: any, next: any) => { w.appends.push(e); return next(e) })
+  on('ui.toast', ($: any, e: any) => { w.toasts.push(e); return { value: undefined } })
+  on('ui.status', ($: any, e: any) => { (w as any).status = e.text; return { value: undefined } })
+  on('turn.abort', ($: any, e: any) => { w.aborts.push(e); return { value: undefined } })
+  on('prompt.submit', ($: any, e: any) => { w.prompts.push(e); return { text: e.text, context: e.context, origin: e.origin } })
+  on('tool.call', () => ({ result: { stdout: 'ran', stderr: '', interrupted: false } }))
+  on('session.measure', ($: any, e: any) => ({ changed: e.changed }))
+  on('turn.start', ($: any, e: any) => ({ turnId: e.turnId }))
+  // The intent check: w.verdict is the model's JSON reply (object), a raw reply (string), or absent for an API error.
+  on('model.complete', ($: any, e: any) => {
+    w.judged.push(e)
+    const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }
+    if (w.verdict === undefined) return { value: { isAnswered: false, reason: 'api-error', status: 429, error: 'rate_limit', usage } }
+    return { value: { isAnswered: true, text: typeof w.verdict === 'string' ? w.verdict : JSON.stringify(w.verdict), usage } }
+  })
+  mock.env(on, init.env || { HOME: '/home/u' })
+  ;(w as any).rateLimits = rateLimits
+  return w
+}
+
+const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+const start = async ($: any) => { await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' }); await settle() }
+const measure = async ($: any, w: World) =>
+  $.session.measure({ context: {}, rateLimits: (w as any).rateLimits(), changed: ['rateLimits'] })
+const person = ($: any, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } })
+const bash = ($: any, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'ls', ...(agentId ? { agentId } : {}) })
+const ctx = (w: World) => (w.prompts[w.prompts.length - 1].context || []).join('\n')
+
+test('below the threshold tools run and a person prompt carries the usage line', async ($, on) => {
+  const w = world(on, { pct: 50 })
+  await start($)
+  expect((await bash($)).deny).toBeUndefined()
+  await person($, 'hi')
+  expect(ctx(w)).toMatch(/^\[usage\] 5h 50% \(resets \d\d:\d\d, \dh\d\dm left\) · 7d 41%$/)
+})
+
+test('crossing 85% pauses every loop and tells the person', async ($, on) => {
+  const w = world(on, { pct: 50 })
+  await start($)
+  w.pct = 86
+  await measure($, w)
+  expect(JSON.stringify(w.appends)).toContain('reached the 85% pause rule')
+  expect((w as any).status).toMatch(/Say you want to continue to resume\.$/)
+  expect(JSON.stringify(w.appends)).toContain('is held back and not sent.')
+  const main = await bash($)
+  const sub = await bash($, 'a1')
+  expect(main.deny).toMatch(/^USAGE PAUSE/)
+  expect(sub.deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('a threshold crossed between measurements is caught at the next tool call', async ($, on) => {
+  const w = world(on, { pct: 50 })
+  await start($)
+  w.pct = 90
+  expect((await bash($, 'a1')).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('a non-person prompt does not resume; tools stay denied', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  await $.prompt.submit({ text: '<task-notification>done</task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  expect(ctx(w)).toContain('Work is paused')
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('the person reply resumes and is not re-paused by the same rule', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  await person($, 'Resume: finish the tests only')
+  expect(ctx(w)).toContain('The user resumed')
+  expect((w as any).status).toBeUndefined()
+  w.pct = 90
+  await measure($, w)
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('a higher pause rule still fires after a resume', async ($, on) => {
+  const w = world(on, { pct: 86, config: '{"usage_guard":{"rules":[{"at":85,"action":"pause"},{"at":95,"action":"pause"}]}}' })
+  await start($)
+  await measure($, w)
+  await person($, 'continue')
+  w.pct = 96
+  expect((await bash($)).deny).toMatch(/pause rule 95%/)
+})
+
+test('turning the guard off while paused lifts the pause', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  w.config = '{"usage_guard":{"enabled":false}}'
+  await person($, 'ok')
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('without usage data nothing is injected and nothing pauses', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await measure($, w)
+  expect((await bash($)).deny).toBeUndefined()
+  await person($, 'hi')
+  expect(ctx(w)).toBe('')
+  expect(w.appends.length).toBe(0)
+})
+
+test('a note rule adds its message once crossed', async ($, on) => {
+  const w = world(on, { pct: 72, config: '{"usage_guard":{"rules":[{"at":70,"action":"note","message":"Prefer cheap steps."}]}}' })
+  await start($)
+  await person($, 'hi')
+  expect(ctx(w)).toContain('[usage guard 70%] Prefer cheap steps.')
+})
+
+const step = ($: any, turnId: string, index: number, agentId?: string) =>
+  $.turn.step({ turnId, index, model: 'm', messageCount: 1, ...(agentId ? { agentId } : {}) })
+const stepBottom = (on: any) => on('turn.step', async function* ($: any, e: any) {
+  yield { kind: 'text', index: 0, text: 'x' }
+  return { turnId: e.turnId, index: e.index, answer: 'x', toolUses: [], stopReason: 'end_turn', usage: null }
+})
+const drain = async (s: any) => { const it = s[Symbol.asyncIterator](); let r; do { r = await it.next() } while (!r.done); return r.value }
+
+test('turn.step forwards the stream untouched when not paused', async ($, on) => {
+  const w = world(on, { pct: 10 }); stepBottom(on)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  const r = await drain(step($, 't1', 0))
+  expect(r.answer).toBe('x')
+  expect(w.aborts.length).toBe(0)
+})
+
+test('the main turn is aborted only after its third request past its first denied call', async ($, on) => {
+  const w = world(on, { pct: 10 }); stepBottom(on)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  w.pct = 86
+  await measure($, w)
+  await drain(step($, 't1', 1)) // unaware of the pause: not counted
+  await drain(step($, 't1', 2))
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/) // first main deny: counting starts
+  await drain(step($, 'a-turn', 0, 'a1')) // a subagent's request never counts
+  await drain(step($, 't1', 3))
+  await drain(step($, 't1', 4))
+  expect(w.aborts.length).toBe(0)
+  await drain(step($, 't1', 5))
+  expect(w.aborts.length).toBe(1)
+  expect(w.aborts[0].turnId).toBe('t1')
+})
+
+test('a window reset while paused keeps the pause until the person replies', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  w.pct = 3
+  await measure($, w)
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('a slash command does not resume: it is held back with the reason', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  const r = await $.prompt.submit({ text: '/statusline-resets status', wait: false, origin: { kind: 'composer' }, command: { name: 'statusline-resets', args: 'status' } })
+  expect(r.drop).toMatch(/^⏸ Usage guard: work is paused \(5h 86%, pause rule 85%, resets .*\)\. This command was not run\. To continue, say plainly/)
+  expect(w.judged.length).toBe(0) // a slash command is never sent to the model
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('with no answer from the intent check, only the resume words continue; every other prompt is held back', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  for (const text of ['git status', 'run the tests', 'resume?', 'continue what?', 'please resume', 'resumed', 'ok', '']) {
+    const r = await person($, text)
+    expect(r.drop).toMatch(/This prompt was not sent: the intent check got no answer from haiku, so only a prompt that starts with "resume", "continue", or "override" continues, e\.g\. "resume: finish the PR"\.$/)
+  }
+  expect(w.prompts.length).toBe(0) // none reached the model
+  expect((w as any).status).toMatch(/^⏸ Usage guard/) // the pause stands
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+  expect((await bash($, 'a1')).deny).toMatch(/^USAGE PAUSE/)
+  await person($, 'override - ship it')
+  expect(ctx(w)).toContain('The user resumed')
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('resume_words in the config replace the defaults', async ($, on) => {
+  const w = world(on, { pct: 86, config: '{"usage_guard":{"resume_words":["Proceed"]}}' })
+  await start($)
+  await measure($, w)
+  expect((await person($, 'resume')).drop).toMatch(/only a prompt that starts with "proceed" continues/) // no verdict: words decide
+  await person($, 'proceed, carefully')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('an agent notification during a pause still enters, so its report is kept, but tools stay denied', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  await measure($, w)
+  const r = await $.prompt.submit({ text: '<task-notification>report</task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  expect(r.drop).toBeUndefined()
+  expect(ctx(w)).toContain('Work is paused')
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('on Windows the config is read from USERPROFILE even when HOME is set', async ($, on) => {
+  world(on, { pct: 90, config: '{"usage_guard":{"enabled":false}}', configPath: 'C:/Users/u/.claude/statusline.json',
+    env: { OS: 'Windows_NT', HOME: '/c/msys/home/u', USERPROFILE: 'C:/Users/u' } })
+  await start($)
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+const GO = { intent: 'continue', reason: 'explicit go-ahead after the pause' }
+
+test('the intent check resumes on a confident "continue" verdict, and is sent the prompt, the pause and the schema', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: GO })
+  await start($)
+  await measure($, w)
+  await person($, "ok I've seen it, carry on with the PR")
+  expect(w.judged.length).toBe(1)
+  expect(w.judged[0]).toMatchObject({ model: 'haiku', effort: 'low', timeoutMs: 10000 })
+  expect(w.judged[0].prompt).toContain("ok I've seen it, carry on with the PR")
+  expect(w.judged[0].prompt).toContain('reached the 85% pause rule')
+  expect(w.judged[0].system).toContain('They need not mention the pause')
+  expect(w.judged[0].schema.required).toEqual(['reason', 'intent'])
+  expect(ctx(w)).toContain('The user resumed')
+  expect((await bash($)).deny).toBeUndefined()
+})
+
+test('a verdict of "other" holds the prompt back and says why', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'other', reason: 'a new task on its own' } })
+  await start($)
+  await measure($, w)
+  const a = await person($, 'run the tests')
+  expect(a.drop).toMatch(/This prompt was not sent: it does not read as a clear go-ahead \(a new task on its own\)\. To continue, say plainly that you want to go on despite the pause/)
+  w.verdict = { ...GO } // even a resume word is the model's call while it answers
+  w.verdict.intent = 'other'
+  expect((await person($, 'resume?')).drop).toMatch(/clear go-ahead/)
+  expect(w.prompts.length).toBe(0)
+  expect((await bash($)).deny).toMatch(/^USAGE PAUSE/)
+})
+
+test('resume_model in the config sets the model', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: { intent: 'continue', reason: 'r' },
+    config: '{"usage_guard":{"resume_model":"sonnet"}}' })
+  await start($)
+  await measure($, w)
+  await person($, 'go on')
+  expect(w.judged[0].model).toBe('sonnet')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('an unreadable verdict counts as no answer: the resume words decide', async ($, on) => {
+  const w = world(on, { pct: 86, verdict: 'sure, continue!' })
+  await start($)
+  await measure($, w)
+  expect((await person($, 'go on')).drop).toMatch(/got no answer from haiku/)
+  await person($, 'resume: finish')
+  expect(ctx(w)).toContain('The user resumed')
+})
+
+test('no intent check runs when nothing is paused', async ($, on) => {
+  const w = world(on, { pct: 50, verdict: GO })
+  await start($)
+  await measure($, w)
+  await person($, 'hi')
+  expect(w.judged.length).toBe(0)
+})

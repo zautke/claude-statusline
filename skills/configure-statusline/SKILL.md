@@ -21,15 +21,27 @@ Operate on the active profile only: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. Prese
 
 Edit `statusline.json` atomically. Start from `statusline.example.json` when absent. Apply only requested fields.
 
-- `segments`: unique ordered subset of `model`, `profile`, `cwd`, `context`, `disk`, `tmp`, `five_hour`, `seven_day`, `fable`. Omission hides a segment.
+- `segments`: unique ordered subset of `model`, `profile`, `cwd`, `context`, `compact`, `disk`, `tmp`, `five_hour`, `seven_day`, `fable`. Omission hides a segment.
 - `labels`: string labels keyed by segment.
 - `widths`: integer indicator lengths from 1 through 128.
-- `fit`: `rows` (1 or 2, default 1), `reserve` cells (0 through 200) held back from the `COLUMNS` budget, `min_bar_cells` (1 through 128), `ladder` (ordered subset of the exclusion steps below). Fit order at every render with `rows: 1`: full bars; bars shrink uniformly down to the floor; bars drop and percentages take the bar heat colour; ladder steps apply one at a time until the line fits; then the floor. With `rows: 2` a second aligned row (labels and bars above, values below) is tried before any shrinking, and the ladder first runs with bars kept at the largest size that fits before bars drop. Rows are space-padded to the budget once any fitting engages.
-- Ladder steps, default order: `resets`, `disk_label`, `ctx_int`, `no_parens`, `disk_int`, `ctx_no_total`, `no_free`, `fable_short`, `disk_value`, `ctx_no_used`, `fable_label`, `fable_segment`, `seven_label`, `five_label`, `ctx_label`, `seven_segment`, `five_segment`. Unknown names reject the config.
+- `fit`: `rows` (1 or 2, default 1), `reserve` cells (0 through 200) held back from the `COLUMNS` budget, `min_bar_cells` (1 through 128), `ladder` (ordered subset of the exclusion steps below). Fit order at every render with `rows: 1`: full bars; bars shrink uniformly down to the floor (default 3 cells, drawn in eighths); the `compact` label shortens (`compact_int`, `compact_word`, `compact_no_count`); bars drop and percentages take the bar heat colour; ladder steps apply one at a time until the line fits; then the floor. With `rows: 2` a second aligned row (labels and bars above, values below) is tried before any shrinking, and the ladder first runs with bars kept at the largest size that fits before bars drop. Rows are space-padded to the budget once any fitting engages.
+- Ladder steps, default order: `compact_int`, `compact_word`, `compact_no_count`, `resets`, `disk_label`, `compact_short`, `ctx_int`, `no_parens`, `disk_int`, `ctx_no_total`, `no_free`, `fable_short`, `disk_value`, `ctx_no_used`, `fable_label`, `fable_segment`, `seven_label`, `five_label`, `ctx_label`, `compact_label`, `compact_segment`, `seven_segment`, `five_segment`. Unknown names reject the config.
+- `compact_guard`: `{"enabled": true, "rules": [{"at": 7, "action": "pause"}]}`, the default. `at` is the percentage left until auto-compact. Actions: `pause` (freeze as `usage_guard` does), `directive` (`message` goes to the main agent) and `script` (`run`: a program path or an argument list, no shell, JSON on stdin). Details: `/statusline-help compact`.
+- `labels.compact`: replaces the default text, which names the token count where auto-compact fires (`compact @ 367.0K`) and narrows in five steps.
+- `displayCompactionWhenAutoIsOff`: boolean, default `true`. The `compact` segment (percentage left until auto-compact fires) reads `(OFF)` while Claude Code's auto-compact is off; `false` hides it then. It never affects the segment while auto-compact is on, and it does not turn auto-compact itself on or off.
 - Percentages always take the gradient colour of their bar tip. `thresholds` and `colors` from older configs are ignored; remove them when touching the file.
 - `fable`: model display name, refresh interval of at least 60 seconds, and maximum stale interval of at least 60 seconds.
-- `resets`: boolean, default `true`. Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
+- `resets`: boolean, default `true`, or one boolean per slot, `{"five_hour": true, "seven_day": false}` (a missing key means shown). Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
 - `resets_format`: `clock` (default) or `countdown`, case-sensitive. Any other value rejects the config.
+- `style`: `bar` (default) or `ring`, case-sensitive. `ring` draws every indicator as a fixed-width ring glyph in the heat colour instead of a bar. Rings never shrink: the fit walks the whole ladder with rings on before it drops them.
+- `ring`: object with `mode` and `grey`; any other value of either rejects the config.
+  - `mode` `slice8`: Nerd Fonts pie (`md-circle_slice_1..8`, empty circle at 0 %), 9 steps, 1 cell. Needs a Nerd Font v3 in the terminal, e.g. `VictorMono Nerd Font Mono` or `Cascadia Code NF`; without one each ring shows as a replacement box.
+  - `mode` `unicode`: `○◔◑◕●`, 5 steps, 1 cell, works with ordinary fonts such as Cascadia Mono.
+  - `mode` `color`: the same ring as `lab5` for Windows Terminal, 101 steps, 2 cells, grey track and heat colour baked into the font. Needs `lab/radial/fonts/StatuslineRingsWin.ttf` installed (per user is enough) and `Statusline Rings Win` in the profile's `font.face` list, e.g. `VictorMono Nerd Font Mono, Statusline Rings Win`; no restart. `NO_COLOR` gets the `unicode` ring. Not for iTerm2.
+  - `mode` `lab5`: 101-step ring with a grey track, 2 cells. Needs the laboratory font `Statusline Rings Lab5` (`lab/radial/fonts/StatuslineRingsLab5.ttf`) installed and listed in the terminal's font list. Windows Terminal colours it wrongly (left half grey, right half heat colour, at every percentage), so use `color` there.
+  - `mode` `auto` (default): on Windows, inside Windows Terminal `color` when the profile's `font.face` (or the profile defaults') lists `Statusline Rings Win`, else `slice8` when it names a Nerd Font, otherwise `unicode`; outside Windows Terminal `unicode`. On macOS and Linux `lab5`, or `unicode` inside Windows Terminal (WSL).
+  - `grey`: integer 0 through 255, default 76, the grey of `lab5`'s empty track.
+  - In `slice8` and `unicode` only 0 % shows the empty glyph and only 100 % the full one.
 
 Report an exact validation error before changing invalid input. Keep existing values not mentioned by user.
 
@@ -37,18 +49,18 @@ Report an exact validation error before changing invalid input. Keep existing va
 
 Each 5h and 7d slot can show when its limit resets, from the `rate_limits.*.resets_at` the status line receives; a window that is absent shows nothing. The time is rounded up to the next whole minute, in the local time zone.
 
-- `clock` (default): 5h shows `↻22:40` (24h `HH:MM`); 7d shows `↻F20|14:00` (day code, day of month, then 24h `HH:MM`). Day codes: `M` Mon, `T` Tue, `W` Wed, `R` Thu, `F` Fri, `Sa` Sat, `Su` Sun.
-- `countdown`: `↻2h13m`, under an hour `↻42m`, a day or more `↻4d6h`.
-- Every rendered 5h/7d slot ends with a 2-cell click hint: `⊟◂` when reset times are shown, `⊞◂` when `resets` is `false`.
-- Ladder: `resets` is the first default step, so a narrow line drops the reset text and hint from both slots before anything else. A custom `fit.ladder` is used as written. Whenever you touch a `statusline.json` whose `fit.ladder` lacks `resets`, offer the user the choice: add `"resets"` at the front of the ladder, or set `"resets": false`. Do not add it without asking.
+- `clock` (default): 5h shows `10:40p` (12-hour `h:MM` then `a` or `p`; midnight `12:00a`); 7d shows `F20|2:00p` (day code, day of month, then the same 12-hour time). Day codes: `M` Mon, `T` Tue, `W` Wed, `R` Thu, `F` Fri, `Sa` Sat, `Su` Sun.
+- `countdown`: `2h13m`, under an hour `42m`, a day or more `4d6h`.
+- Ladder: `resets` is the first default step, so a narrow line drops the reset text from both slots before anything else. A custom `fit.ladder` is used as written. Whenever you touch a `statusline.json` whose `fit.ladder` lacks `resets`, offer the user the choice: add `"resets"` at the front of the ladder, or set `"resets": false`. Do not add it without asking.
 
-Three ways to toggle, all rewriting only `resets` / `resets_format` in `statusline.json` (other keys are kept, a missing file is created, an invalid one is refused untouched):
+Four ways to toggle, all rewriting only `resets` / `resets_format` in `statusline.json` (other keys are kept, a missing file is created, an invalid one is refused untouched):
 
-1. `/statusline-resets [toggle|on|off|clock|countdown|status]`: answers instantly, no model turn; no argument toggles. Needs Claude Code 2.1.286 or later.
+1. `/statusline-resets [5h|7d] [toggle|on|off]`, or `clock`, `countdown`, `status`: answers instantly, no model turn; no argument toggles both slots, `5h` or `7d` only that one. Needs Claude Code 2.1.286 or later.
 2. `ctrl+x r`: installed by the installer into `keybindings.json` (`Chat` context). Same requirement. A chord already bound to something else is left alone with a warning.
-3. Ctrl/Cmd+click on the 5h or 7d slot: needs a terminal with hyperlink support; no link is drawn under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>`, and it works only after the installer registered the `claude-statusline://` handler. On Windows the installer adds `claude-statusline` to Windows Terminal's `safeUriSchemes` (it prints the file it edited); `-W` / `--no-wt-scheme` skips that and prints the line to add by hand.
+3. The band above the prompt: `5h N%` and `7d N%` buttons drawn by the plugin's mod once usage figures arrive; a plain click toggles that slot in fullscreen rendering (`/tui fullscreen`), Enter on a focused button elsewhere. Needs Claude Code 2.1.345 or later.
+4. The `N%` inside the 5h or 7d parentheses is a link that toggles that slot. Tell the user to just click the band buttons (3) instead: Claude Code opens links only with Ctrl (Cmd on macOS) held and refuses buttons in the status line. The link needs a terminal with hyperlink support; no link is drawn under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>`, and it works only after the installer registered the `claude-statusline://` handler. On Windows the installer adds `claude-statusline` to Windows Terminal's `safeUriSchemes` (it prints the file it edited); `-W` / `--no-wt-scheme` skips that and prints the line to add by hand.
 
-On older clients, or when none of the three works, edit `statusline.json` directly or run `scripts/resets-toggle.sh` (`pwsh -NoProfile -File scripts/resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle`, or `--format clock|countdown`; `--format` also turns reset times on.
+On older clients, or when none of the four works, edit `statusline.json` directly or run `scripts/resets-toggle.sh` (`pwsh -NoProfile -File scripts/resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` (`--slot 5h|7d` for one slot), or `--format clock|countdown`; `--format` also turns reset times on.
 
 Countdown only stays current if the status line refreshes. When the status line is claude-statusline's own, selecting `countdown` sets `statusLine.refreshInterval` to 60 when none is set, and leaving `countdown` removes a `refreshInterval` of exactly 60 (even one the user set); any other value is kept. When the status line is not ours, nothing in `settings.json` is touched, and the user must set `statusLine.refreshInterval` to 60 or less themselves. When a toggle actually changes `statusline.json` and the status line is ours, it also bumps the `# bsl-cols=` nonce so Claude Code redraws at once.
 

@@ -22,6 +22,9 @@ $st = Join-Path $Cfg 'settings.json'
 # ---- expectations (copy-identical in test-resets-toggle.sh) ----
 $OFF='Reset times off.'
 $ON_CLOCK='Reset times on (clock).'
+$ONLY_7D='5h reset time off, 7d on (clock).'
+$ONLY_5H='5h reset time on, 7d off (clock).'
+$ONLY_5H_COUNTDOWN='5h reset time on, 7d off (countdown); status line refreshes every 60s.'
 $ON_COUNTDOWN='Reset times on (countdown); status line refreshes every 60s.'
 $UNOWNED_NOTE=" statusLine is not claude-statusline's; set statusLine.refreshInterval ≤ 60 yourself to keep the countdown current."
 $OWNED_SETTINGS='{"model":"opus","statusLine":{"type":"command","command":"bash ~/.claude/claude-statusline/scripts/statusline-launch.sh # bsl-cols=120"},"x-test-date":"2026-11-15T13:59:59Z"}'
@@ -140,32 +143,50 @@ try {
     if ((Json (Join-Path $dot 'statusline.json')) -cne '{"resets":true,"resets_format":"countdown"}') { Fail 'symlink statusline target' }
     if ((SansNonce (Join-Path $dot 'settings.json')) -cne $OWNED_SETTINGS_COUNTDOWN_SANS_NONCE) { Fail 'symlink settings target' }
 
-    # --url: toggles, logs one line per click, accepts the trailing-slash form and a profile.
+    # --slot: 5h and 7d are independent; without it both follow. Equal states are written as one boolean, other keys kept.
+    Reset-Home; Put $st $OWNED_SETTINGS
+    Put $sl '{"theme":"x","resets":true}'
+    Run --set toggle --slot 7d; Expect 0 $ONLY_5H 'slot 7d off'
+    if ((Json $sl) -cne '{"theme":"x","resets":{"five_hour":true,"seven_day":false}}') { Fail "slot 7d off json: $(Json $sl)" }
+    Run --get; Expect 0 $ONLY_5H 'slot get'
+    Run --set on -t 7d; Expect 0 $ON_CLOCK 'slot 7d on'
+    if ((Json $sl) -cne '{"theme":"x","resets":true}') { Fail "slot 7d on json: $(Json $sl)" }
+    Run --slot 5h --set off; Expect 0 $ONLY_7D 'slot 5h off'
+    Run --set toggle; Expect 0 $OFF 'toggle hides both when one shows'
+    Run --set toggle; Expect 0 $ON_CLOCK 'toggle shows both when none does'
+    Put $sl '{"resets":{"seven_day":false},"resets_format":"countdown"}'
+    Run --sync; Expect 0 '' 'slot sync'
+    if ((SansNonce $st) -cne $OWNED_SETTINGS_COUNTDOWN_SANS_NONCE) { Fail "one slot in countdown keeps the interval: $(SansNonce $st)" }
+    Run --get; Expect 0 $ONLY_5H_COUNTDOWN 'a missing slot key means shown'
+
+    # --url: toggles its own slot, logs one line per click, accepts the trailing-slash form and a profile.
     Reset-Home; $log = Join-Path $Cfg 'claude-statusline/url-handler.log'
-    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $OFF 'url 5h'
-    if ((Json $sl) -cne '{"resets":false}') { Fail "url 5h json: $(Json $sl)" }
-    Run -u 'claude-statusline://toggle/?slot=7d'; Expect 0 $ON_CLOCK 'url 7d trailing slash'
-    if ((LineCount $log) -ne 2) { Fail "url log lines: $(Get-Content -Raw $log)" }
+    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $ONLY_7D 'url 5h'
+    if ((Json $sl) -cne '{"resets":{"five_hour":false,"seven_day":true}}') { Fail "url 5h json: $(Json $sl)" }
+    Run -u 'claude-statusline://toggle/?slot=7d'; Expect 0 $OFF 'url 7d trailing slash'
+    if ((Json $sl) -cne '{"resets":false}') { Fail "url 7d json: $(Json $sl)" }
+    Run --url 'claude-statusline://toggle?slot=7d'; Expect 0 $ONLY_7D 'url 7d again leaves 5h alone'
+    if ((LineCount $log) -ne 3) { Fail "url log lines: $(Get-Content -Raw $log)" }
     foreach ($l in Get-Content -LiteralPath $log) { if ($l -cnotmatch $LOG_LINE_OK) { Fail "url log line: [$l]" } }
     $work = Join-Path $HomeDir '.claude-work'; New-Item -ItemType Directory $work | Out-Null
-    Run --url 'claude-statusline://toggle?slot=5h&profile=work'; Expect 0 $OFF 'url profile'
-    if ((Json (Join-Path $work 'statusline.json')) -cne '{"resets":false}') { Fail 'url profile json' }
-    if ((Json $sl) -cne '{"resets":true}') { Fail 'url profile touched the default profile' }
+    Run --url 'claude-statusline://toggle?slot=5h&profile=work'; Expect 0 $ONLY_7D 'url profile'
+    if ((Json (Join-Path $work 'statusline.json')) -cne '{"resets":{"five_hour":false,"seven_day":true}}') { Fail 'url profile json' }
+    if ((Json $sl) -cne '{"resets":{"five_hour":false,"seven_day":true}}') { Fail 'url profile touched the default profile' }
     if ((LineCount (Join-Path $work 'claude-statusline/url-handler.log')) -ne 1) { Fail 'url profile log' }
     # The log keeps the last 50 lines.
     [IO.File]::WriteAllText($log, ((1..60 | ForEach-Object { "old $_" }) -join "`n") + "`n")
-    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $OFF 'url log cap'
+    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $ON_CLOCK 'url log cap'
     $lines = @(Get-Content -LiteralPath $log)
     if ($lines.Count -ne 50 -or $lines[0] -cne 'old 12' -or $lines[-1] -cnotmatch $LOG_LINE_OK) { Fail 'url log not capped to 50' }
     # A profile-less click means ~/.claude, whatever CLAUDE_CONFIG_DIR the handler's environment carries.
     Reset-Home; $other = Join-Path $HomeDir 'other'; New-Item -ItemType Directory $other | Out-Null
     $env:CLAUDE_CONFIG_DIR = $other
     try { Run --url 'claude-statusline://toggle?slot=5h' } finally { $env:CLAUDE_CONFIG_DIR = $Cfg }
-    Expect 0 $OFF 'url ambient CLAUDE_CONFIG_DIR'
-    if ((Json $sl) -cne '{"resets":false}' -or (Test-Path -LiteralPath (Join-Path $other 'statusline.json'))) { Fail 'url without profile followed CLAUDE_CONFIG_DIR' }
+    Expect 0 $ONLY_7D 'url ambient CLAUDE_CONFIG_DIR'
+    if ((Json $sl) -cne '{"resets":{"five_hour":false,"seven_day":true}}' -or (Test-Path -LiteralPath (Join-Path $other 'statusline.json'))) { Fail 'url without profile followed CLAUDE_CONFIG_DIR' }
     # A log that cannot be written is reported on stderr; the toggle itself still succeeds.
     Reset-Home; Put (Join-Path $Cfg 'claude-statusline') 'not a directory'
-    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $OFF 'url log unwritable'
+    Run --url 'claude-statusline://toggle?slot=5h'; Expect 0 $ONLY_7D 'url log unwritable'
     if (-not $script:err.Contains('cannot write')) { Fail "url log unwritable not reported: err=[$($script:err)]" }
 
     # ---- negative (PASS = exactly the declared exit code and no write) ----
@@ -182,6 +203,11 @@ try {
     Neg 2 'format Clock' --format Clock
     Neg 2 'missing value' --set
     Neg 2 'missing url' --url
+    Neg 2 'slot 1d' --set toggle --slot 1d
+    Neg 2 'slot without a value' --set toggle --slot
+    Neg 2 'slot alone' --slot 5h
+    Neg 2 'slot with format' --format clock --slot 5h
+    Neg 2 'slot with get' --get --slot 5h
     Neg 2 'two actions' --get --sync
     foreach ($u in 'evil://toggle?slot=5h', 'claude-statusline://toggle?slot=1d', 'claude-statusline://toggle?slot=5h&x=1',
         'claude-statusline://toggle?slot=5h&profile=..', 'claude-statusline://toggle?slot=5h&profile=a/b',

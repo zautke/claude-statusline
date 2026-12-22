@@ -32,18 +32,18 @@ function Render {
 }
 
 $ex = Get-Content -Raw $Example | ConvertFrom-Json -AsHashtable -DateKind String
-if ($ex.resets -ne $true -or $ex.resets_format -ne 'clock' -or $ex.fit.ladder[0] -ne 'resets') { Fail 'example config lacks resets / resets_format / ladder step' }
+if ($ex.resets -ne $true -or $ex.resets_format -ne 'clock' -or 'resets' -notin $ex.fit.ladder) { Fail 'example config lacks resets / resets_format / ladder step' }
 
 $ex.labels.five_hour = 'ZZ'
 [IO.File]::WriteAllText((Join-Path $ConfigDir 'statusline.json'), ($ex | ConvertTo-Json -Depth 8))
 $out = Render
-if (-not ($out.Contains('ZZ [') -and $out.Contains([string][char]0x21BB))) { Fail "powershell renderer did not accept statusline.example.json: $out" }
+if (-not ($out.Contains('ZZ █') -and $out -match '\(20%\) \d+:\d\d[ap]')) { Fail "powershell renderer did not accept statusline.example.json: $out" }
 
 # Negative: the same file with an unknown ladder step is rejected, so defaults (label 5h) resume (PASS = fallback seen).
 $ex.fit.ladder += 'bogus'
 [IO.File]::WriteAllText((Join-Path $ConfigDir 'statusline.json'), ($ex | ConvertTo-Json -Depth 8))
 $out = Render
-if ($out.Contains('ZZ [') -or -not $out.Contains('5h [')) { Fail "negative: invalid example did not fall back to defaults: $out" }
+if ($out.Contains('ZZ █') -or -not $out.Contains('5h █')) { Fail "negative: invalid example did not fall back to defaults: $out" }
 
 Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 'ok'

@@ -48,3 +48,9 @@
 - Do not let a distinction rest on colour alone when luminances are close; add a shape cue (here a gap).
 - An indicator's place in a degradation order follows its cost: bars are wide and go first, two-cell rings are cheap and go last.
 - Temporary wiring into a user's live config needs a backup, a written revert, and a note in the state file about what must not be deleted.
+
+## 2026-12-08
+
+- An audit for "unmerged work" ends in a byte-level diff of every installed copy against the exact commit it was installed from (`gitCommitSha` in `installed_plugins.json`, `git archive <sha>`), plus branches, stashes and worktrees on every host. A clean negative is a result; do not invent a change to have something to commit.
+- Precise words about protocol failures: a change shipped without its required live run *violates* the release protocol; it does not merely "fall short" of it.
+- Judge a display only after the state it displays exists. A frame taken before the first turn led to a wrong claim (ring style "shows no numbers") that had to be corrected in the ledger.

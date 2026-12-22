@@ -1,6 +1,6 @@
 # CURRENT TASK STATE
 
-Updated 2026-11-25 (session, largo). Repo is PUBLIC since 2026-11-25; CI works again. `development` = 3.0.0 (promoted to `main` as 3.0.0, tag `claude-statusline@3.0.0`). Two open threads.
+Updated 2026-12-08 (session d1b2260d, largo). Repo is PUBLIC (since 2026-11-25). `development` = `a478430` (3.1.0); `main` = `270263b` (3.1.0, a local merge of `development` made on adagio on 2026-12-02 with no PR and no MAJOR bump, which breaks the promotion rule; cutting 4.0.0 is the user's call). Tag `claude-statusline@3.1.0` = `66dbde6`. Installed on both hosts: 3.1.0 (largo from `main`, adagio from the `development` marketplace ref). No unmerged work exists in any clone, cache, worktree, stash or branch on either host (audited 2026-12-07).
 
 > ## ⛔ STANDING HANDOFF ORDER — if this session runs on **adagio** (Windows), do this first
 >
@@ -13,7 +13,7 @@ Updated 2026-11-25 (session, largo). Repo is PUBLIC since 2026-11-25; CI works a
 > 2. kb `projects/claude-statusline/claude-statusline — Retrospective 2026-11-14 (radial ring indicators, teaching narrative)`.
 > 3. The rest of this file (Thread A).
 >
-> **Get the material:** `git fetch origin`, then a worktree for `feat/radial-indicators` (draft PR #17). Everything is in `lab/radial/`: prebuilt fonts in `lab/radial/fonts/`, generators `mklab2.py` / `mklab4.py` (Python + fontTools; only needed to rebuild), bash demos to port (`demo2.sh`, `sl-ring.sh`), `grey.py`, the pixel scanner `evidence/blobs.py`.
+> **Get the material:** `git fetch origin`. PR #17 was merged 2026-11-25 (in 3.1.0), so everything is on `development` in `lab/radial/`: prebuilt fonts in `lab/radial/fonts/`, generators `mklab2.py` / `mklab4.py` (Python + fontTools; only needed to rebuild), bash demos to port (`demo2.sh`, `sl-ring.sh`), `grey.py`, the pixel scanner `evidence/blobs.py`.
 >
 > | Font file | Family | Codepoints (p = 0..100) | For |
 > |---|---|---|---|
@@ -33,18 +33,18 @@ Updated 2026-11-25 (session, largo). Repo is PUBLIC since 2026-11-25; CI works a
 > - **W-004** The winner inside a real Claude Code status line on adagio (throwaway `claude --settings <file>` in your own window; stop the process afterwards and verify it is gone).
 > - Then, if time: E-007 (combining mark), and the grey rule across two or three Windows Terminal colour schemes.
 >
-> **Finish:** screenshots into `lab/radial/evidence/` (prefix `w`), commit and push to `feat/radial-indicators`, update the ledger's standing summary with a Windows column, refresh this continuity set (remove this order once W-001…W-004 are logged), tell the user which mechanism the product should use on Windows.
+> **Finish:** screenshots into `lab/radial/evidence/` (prefix `w`), commit them on a `feat/` branch off `development` with a draft PR, update the ledger's standing summary with a Windows column, refresh this continuity set (remove this order once W-001…W-004 are logged), tell the user which mechanism the product should use on Windows.
 
-## Thread A (active): radial percentage indicators — laboratory phase, live trial running
+## Thread A (active): radial percentage indicators — laboratory phase; ring shipped as experimental in 3.1.0
 
 **State (2026-11-15):** the solid-colour ring with a neutral grey track is live in the user's own status line on largo and the user approved its look. Experiments E-001…E-009 and live trial L-001 are in the kb ledger. **Next: E-006 (how the configuration step learns the background) and the cell-geometry input; the Windows round is the standing order above.**
 
 - **Ledger (source of truth):** kb `projects/claude-statusline/laboratory/claude-statusline-radial-indicators-laboratory-ledger-append-only`. Append a proposal before every run and an observation after it. Related kb notes: the teaching retrospective of 2026-11-14 and "Remote sessions (ssh from iTerm2 into adagio) - which rules apply and in what order".
 - **Current mechanism:** two code points in two cells. Remainder (unfilled part) U+FF000 + p in grey, arc U+FF080 + p in `heat_rgb(p)`; the shapes tile; a 9° background notch at the arc start and tip marks the fill boundary. Font `StatuslineRingsLab5.ttf` (`mklab2.py --tile -x 545 -y 386 -u 615 -i 346 -v -9`).
 - **Two per-user inputs the product needs:** (1) terminal background → grey by the WCAG contrast-ratio rule, ratio 1.75 (`lab/radial/grey.py`); (2) **cell geometry of the terminal font**: remainder centre x = advance/unitsPerEm × 1000 (545 for Victor Mono), centre y = ascent − line height/2 (386). A font built for another cell width is off by pixels.
-- **Renderer:** `scripts/statusline-command.sh` on `feat/radial-indicators` has `style: "bar" | "ring"` and `ring.grey` (default 76); with `ring` the fit ladder is walked with rings kept and they drop last. Laboratory wiring: lab code points, stored grey. PowerShell renderer untouched. Head `c4cb2cb` (carries a duplicate of the token-count fix already merged as #20 — git will drop it on rebase), draft PR #17. **CI red repo-wide since 2026-11-16: every job dies with zero steps — annotation: "The job was not started because recent account payments have failed or your spending limit needs to be increased." Not a code failure; full bash suite passes locally. Fix is in GitHub Settings → Billing & plans (user action), or making the repo public.**
+- **Renderer:** `scripts/statusline-command.sh` (3.1.0) has `style: "bar" | "ring"` and `ring.grey` (default 76); with `ring` the fit ladder is walked with rings kept and they drop last. Laboratory wiring: lab code points, stored grey. PowerShell renderer has no ring (2026-12-06 adagio audit: launcher runs the .ps1, no ring font installed, Windows Terminal has no `font.face`; see the kb run ledger).
 - **Rejected by the user:** gradient along the arc by dithered four-cell tiling (E-009). Do not re-wire a visual variant into the live renderer without showing a mock-up first.
-- **Live trial on largo (user's real config, keep unless told otherwise):** `~/.claude/settings.json` `statusLine.command` = `bash /Users/derp/claude-statusline-wt/claude-statusline/scripts/statusline-dispatcher.sh` (symlink `~/claude-statusline-wt/claude-statusline` → `radial`, so the resize watcher recognises the path); `~/.claude/statusline.json` has `"style": "ring", "ring": {"grey": 76}`. Revert: copy `~/.claude/settings.json.bak-pre-ring-2026-11-14` and `~/.claude/statusline.json.bak-pre-ring-2026-11-14` back. **Removing the `radial` worktree or the symlink breaks the user's status line.**
+- **Live ring on largo (user's real config, keep unless told otherwise):** since 2026-12-08 `~/.claude/settings.json` `statusLine.command` = `bash /Users/derp/.claude/claude-statusline/scripts/statusline-launch.sh # bsl-cols=70`, the installed launcher, so plugin updates reach it with no settings edit. `~/.claude/statusline.json` has `"style": "ring", "ring": {"grey": 76}`. It no longer depends on the `radial` worktree or the `~/claude-statusline-wt/claude-statusline` symlink. Backups: `~/.claude/settings.json.bak-pre-installed-launcher-2026-12-08` (the worktree-dispatcher command) and the older `*.bak-pre-ring-2026-11-14` pair (pre-ring).
 - Installed on largo: `~/Library/Fonts/StatuslineRings.ttf`, `Lab1`…`Lab6`. Only Lab5 is in use.
 - **Stale documents:** `docs/superpowers/specs/2026-11-13-radial-indicators-design.md` and `docs/superpowers/plans/2026-11-14-radial-indicators.md` describe a single-glyph ring with no track. Do not execute that plan.
 - Not tested: Windows Terminal, ssh sessions (S-001…S-004), `NO_COLOR` form, combining marks (E-007), other terminal fonts and sizes.
@@ -53,11 +53,16 @@ Updated 2026-11-25 (session, largo). Repo is PUBLIC since 2026-11-25; CI works a
 
 ## Thread B (paused since 2026-11-09): public release
 
-Unchanged. Agents were stopped with no output. Resume exactly from `HANDOFF-public-release.md`. Repo still PRIVATE; the visibility change waits for an explicit user OK.
+Resume from `HANDOFF-public-release.md`. The repo went public on 2026-11-25 (user decision); README rewrite, demo and simplify are still open.
 
-- `main` = `8d5ba83` (3.0.0, PR #23); `development` = `0673f1d` (3.0.0). Tags now exist for 2.1.0, 2.2.0, 2.3.0, 2.3.1, 2.4.0 and 3.0.0 (2.1.0–2.3.1 backfilled 2026-11-25). Release records backfilled in kb (project + org logs) and both memory files.
-- Worktrees `readme` (`docs/public-readme`) and `simplify` (`refactor/simplify-codebase`) are at `96805ad`, behind `development`; rebase before re-spawning agents.
-- **Claude Code 2.1.326 (2026-11-16) re-renders the status line on terminal resize** (changelog: "Fixed a custom status line keeping its old width … after a terminal resize"; fixes anthropics/claude-code#107291; closes #76988, where the resize-watch measurements were posted). The `fit.resize_watch` sidecar (~2 s settle, rewrites `statusLine.command` nonce in settings.json) is now redundant and can be removed; user chose to report only, not implement yet (2026-11-24).
-- Main checkout `/Users/derp/claude-statusline` is on `docs/continuity-2026-11-09`.
+- The resize watcher was removed in 2.4.0 (Claude Code 2.1.326 re-renders on resize natively).
+- Main checkout `/Users/derp/claude-statusline` is on `development`. Worktrees: `radial` (`feat/radial-indicators`, remote branch gone, merged) and `continuity` (`docs/continuity-2026-12-08`).
 
-**Protocol reminders:** read kb `protocols/release/protocol-org-wide-branch-and-version-policy-development-and-main` before any bump. Merge into `development` = MINOR+1, promotion to `main` = MAJOR+1, exactly three numbers. Review rounds capped at 3.
+## Open items from 2026-12-07/08
+
+- PR #20 (token count in decimal units) was released with unit tests only. Live verification was done after the fact on 2026-12-07 (largo bash + adagio PowerShell, PASS) and on 2026-12-08 (largo installed launcher, PASS). kb run ledger entries "RUN 2026-12-07" and "RUN 2026-12-08".
+- `main` promotion breach (3.1.0 without PR/MAJOR bump): user decides on 4.0.0.
+- The org `sign_in` SessionStart/SessionEnd hook fails on both hosts (`No module named sign_in`). Not this plugin.
+- adagio sshd port 22 was closed on 2026-12-08 08:36 while ping answered; the user is fixing it.
+
+**Protocol reminders:** read kb `protocols/release/protocol-org-wide-branch-and-version-policy-development-and-main` before any bump. Merge into `development` = MINOR+1, promotion to `main` = MAJOR+1, exactly three numbers. Every merged change needs a logged live run (release protocol), not only unit tests. Review rounds capped at 3.

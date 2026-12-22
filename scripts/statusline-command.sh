@@ -25,22 +25,21 @@ config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 config_file=$config_dir/statusline.json
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline
 cache_file=$cache_dir/fable.json
-default_segments='["model","profile","cwd","context","disk","tmp","five_hour","seven_day","fable"]'
+default_segments='["model","profile","cwd","context","compact","disk","tmp","five_hour","seven_day","fable"]'
 
 valid_config() {
   [[ -r "$config_file" ]] || return 1
   jq -e '
-    # "drift" is accepted for configs written before the segment was retired; the renderer skips it.
-    def known: ["model","profile","cwd","context","disk","tmp","five_hour","seven_day","fable","drift"];
+    def known: ["model","profile","cwd","context","compact","disk","tmp","five_hour","seven_day","fable"];
     (.segments // known) as $s |
     ($s|type)=="array" and ($s|all(type=="string" and IN(known[]))) and (($s|unique|length)==($s|length)) and
     ((.labels//{})|to_entries|all(.value|type=="string")) and
     ((.widths//{})|to_entries|all(.value|type=="number" and floor==. and .>=1 and .<=128)) and
     ((.fit|if .==null then {} else . end)|type=="object") and
-    ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 5 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
-    ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and
-    ((.resets|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
-    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("resets","disk_label","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","seven_segment","five_segment"))) and
+    ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 3 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
+    ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and ((.ring.mode|if .==null then "auto" else . end)|IN("auto","color","lab5","slice8","unicode")) and
+    ((.resets|if .==null then true else . end)|type=="boolean" or (type=="object" and (keys-["five_hour","seven_day"]|length==0) and all(.[];type=="boolean"))) and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
+    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_word","compact_no_count","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
     ((.fable.refresh_seconds//600)>=60) and ((.fable.max_stale_seconds//86400)>=60)
   ' "$config_file" >/dev/null 2>&1
 }
@@ -66,9 +65,19 @@ fit_reserve=$(get_cfg '.fit.reserve' '0')
 # ponytail: lab code points and a stored grey; the release font's block and a grey computed from the terminal
 # background replace both (kb: claude-statusline radial indicators laboratory ledger).
 indicator_style=$(get_cfg '.style' '"bar"'); ring_grey=$(get_cfg '.ring.grey' '76')
-min_bar_cells=$(get_cfg '.fit.min_bar_cells' '5')
-# Reset-time mode: off | clock | countdown. No jq // on .resets: it treats false as absent.
-resets_mode=clock; [[ -n "$cfg" ]]&&resets_mode=$(jq -r 'if .resets==false then "off" else (.resets_format // "clock") end' "$cfg")
+# ring.mode slice8 (Nerd Font pie, 9 steps) and unicode (5 steps) are one cell in the heat colour. auto keeps lab5 except
+# in Windows Terminal, which gives a glyph's overhang the next cell's colour and splits the two-tone ring by column (kb
+# radial indicators laboratory ledger, E-W3); there auto is unicode.
+# color is lab5's ring as one colour glyph and a space, for Windows Terminal with the font Statusline Rings Win.
+# ponytail: no font detection on this side (the PowerShell twin reads the Windows Terminal profile's font.face); set
+# ring.mode to color or slice8 under WSL.
+ring_mode=$(get_cfg '.ring.mode' '"auto"')
+[[ $ring_mode == auto ]]&&{ if [[ -n ${WT_SESSION:-} ]]; then ring_mode=unicode; else ring_mode=lab5; fi; }
+min_bar_cells=$(get_cfg '.fit.min_bar_cells' '3')
+# Reset times: clock | countdown, and whether each slot shows its own (resets: a boolean for both, or an object per slot; a
+# missing key means shown). No jq // on .resets: it treats false as absent.
+resets_mode=clock five_on=true seven_on=true
+[[ -n "$cfg" ]]&&read -r resets_mode five_on seven_on < <(jq -r 'def on($k): if (.resets|type)=="object" then .resets[$k]!=false else .resets!=false end; "\(.resets_format // "clock") \(on("five_hour")) \(on("seven_day"))"' "$cfg")
 
 oauth_token() {
   if [[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN"; return; fi
@@ -125,9 +134,9 @@ live_cols=; if [[ -n $claude_pid && -z ${CLAUDE_STATUSLINE_NO_LIVE_COLS:-} ]]; t
 input=$(cat)
 # Timing trace, enabled by touching $cache_dir/trace: when each render started and what width it saw.
 [[ -e $cache_dir/trace ]] && printf '%s render COLUMNS=%s live=%s\n' "$(date +%s.%N)" "${COLUMNS:-}" "${live_cols:-}" >>"$cache_dir/trace"
-if [[ -n ${NO_COLOR:-} ]]; then reset= model_color= label_color= sep_color= value_color= empty_color=
-else reset=$'\033[0m'; model_color=$'\033[1;38;5;75m'; label_color=$'\033[38;5;240m'; sep_color=$'\033[38;5;237m'; value_color=$'\033[38;5;243m'; empty_color=$'\033[38;5;59m'; fi
-# Ctrl+click links (OSC 8) over the whole 5h and 7d slots, built once. None under tmux, WSL or NO_COLOR, without the
+if [[ -n ${NO_COLOR:-} ]]; then reset= model_color= label_color= sep_color= value_color=
+else reset=$'\033[0m'; model_color=$'\033[1;38;5;75m'; label_color=$'\033[38;5;240m'; sep_color=$'\033[38;5;237m'; value_color=$'\033[38;5;243m'; fi
+# Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 link5= link7= link_close=; _d=${config_dir%/} _q=-
 if [[ $_d == "$HOME/.claude" ]]; then _q=; elif [[ ${_d%/*} == "$HOME" && ${_d##*/} =~ $CONFIG_DIR_LEAF_DOT_CLAUDE_HYPHEN_PROFILE_NAME_LETTERS_DIGITS_DOT_UNDERSCORE_HYPHEN ]]; then _q="&profile=${BASH_REMATCH[1]}"; fi
@@ -153,37 +162,77 @@ if ((${#_g}!=1)); then case $OSTYPE in darwin*) _c='en_US.UTF-8 C.UTF-8';; *) _c
 [[ $LC_ALL == "$_o" ]] || export -n LC_ALL; unset _o _g _c _l
 sep="$sep_color ● $reset"
 # fmt_tok <tokens> [decimals]: decimal units (1000), the way Claude Code counts tokens; a trailing .0 is dropped.
+# The ctx count is total_input_tokens (input, cache reads and writes) plus total_output_tokens, the figure Claude Code
+# shows as "N tokens" above the prompt, displayed in these units (361.6K) so the fit ladder's widths hold.
 fmt_tok() { awk -v n="$1" -v d="${2:-1}" 'BEGIN{u="";if(n>=1e6){n/=1e6;u="M"}else if(n>=1000){n/=1000;u="K"}else d=0;s=sprintf("%.*f",d,n);sub(/\.0$/,"",s);print s u}'; }
 # fmt_bytes <bytes> [decimals]
 fmt_bytes() { local b=$1 d=${2:-1}; if ((b>=1073741824)); then awk -v b="$b" -v d="$d" 'BEGIN{printf "%.*fG",d,b/1073741824}'; elif ((b>=1048576)); then awk -v b="$b" -v d="$d" 'BEGIN{printf "%.*fM",d,b/1048576}'; elif ((b>=1024)); then awk -v b="$b" -v d="$d" 'BEGIN{printf "%.*fK",d,b/1024}'; else printf '%dB' "$b"; fi; }
 # Gradient colour of a bar cell at position pos (0..100): green, through amber, to red. Sets r g b; no subshell.
 heat_rgb() { local pos=$1 p2; if ((pos<=50)); then r=$((40+180*pos/50)) g=$((170-10*pos/50)) b=$((60-60*pos/50)); else p2=$((pos-50)); r=$((220-40*p2/50)) g=$((160-160*p2/50)) b=0; fi; }
 # The number always carries the heat colour of its bar tip, bar shown or not.
-pct_text() { local p=$1 r g b; heat_rgb "$p"; if [[ -n ${NO_COLOR:-} ]]; then PCT="$p%"; else printf -v PCT '\033[38;2;%d;%d;%dm%d%%%s' "$r" "$g" "$b" "$p" "$reset"; fi; }
+# $2, when set, is the number to print in the colour of $1.
+pct_text() { local p=${2:-$1} r g b; heat_rgb "$1"; if [[ -n ${NO_COLOR:-} ]]; then PCT="$p%"; else printf -v PCT '\033[38;2;%d;%d;%dm%d%%%s' "$r" "$g" "$b" "$p" "$reset"; fi; }
+# Sets CH to the UTF-8 bytes of code point $1 (U+0800 and up). printf \x works in Bash 3.2, \U does not.
+utf8_char() {
+  local c=$1 f
+  if ((c<0x10000)); then printf -v f '\\x%02X\\x%02X\\x%02X' $((0xE0|c>>12)) $((0x80|(c>>6&0x3F))) $((0x80|(c&0x3F)))
+  else printf -v f '\\x%02X\\x%02X\\x%02X\\x%02X' $((0xF0|c>>18)) $((0x80|(c>>12&0x3F))) $((0x80|(c>>6&0x3F))) $((0x80|(c&0x3F))); fi
+  # shellcheck disable=SC2059 # the format is the \x escapes built above
+  printf -v CH "$f"
+}
 # Fit state: bars_off=1 drops every bar; scale_num/scale_den shrink configured widths uniformly.
 bars_off=0 scale_num=1 scale_den=1
+EIGHTHS=('' ▏ ▎ ▍ ▌ ▋ ▊ ▉)
+# $3, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
 bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the fit loop.
-  local pct=$1 width=$2 full i pos r g b cell
+  local pct=$1 width=$2 heat=${3:-} full i n pos hue r g b cell
   BAR=; ((bars_off))&&return
   width=$((width*scale_num/scale_den)); ((width<1))&&width=1
   ((pct<0))&&pct=0; ((pct>100))&&pct=100
+  if [[ $indicator_style == ring && $ring_mode == color && -z ${NO_COLOR:-} ]]; then
+    # Both colours are in the font. A draining ring is indexed by the part gone. NO_COLOR gets the unicode ring below.
+    if [[ -n $heat ]]; then utf8_char $((RING_COLOR_DRAIN_BASE_CODE_POINT_U_FF180+100-pct)); else utf8_char $((RING_COLOR_FILL_BASE_CODE_POINT_U_FF100+pct)); fi
+    BAR="$CH "
+    return
+  fi
+  if [[ $indicator_style == ring && $ring_mode != lab5 ]]; then
+    # Nearest step, but only 0 % is empty and only 100 % is full.
+    local n
+    if [[ $ring_mode == slice8 ]]; then n=$((${#RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8[@]}-1)); else n=$((${#RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL[@]}-1)); fi
+    i=$(((pct*n+50)/100)); if ((pct>0&&pct<100)); then ((i<1))&&i=1; ((i>n-1))&&i=$((n-1)); fi
+    if [[ $ring_mode == slice8 ]]; then utf8_char "${RING_SLICE8_CODE_POINTS_MD_CIRCLE_OUTLINE_THEN_MD_CIRCLE_SLICE_1_TO_8[i]}"; else utf8_char "${RING_UNICODE_CODE_POINTS_CIRCLE_EMPTY_QUARTER_HALF_THREE_QUARTERS_FULL[i]}"; fi
+    if [[ -n ${NO_COLOR:-} ]]; then BAR=$CH; return; fi
+    heat_rgb "${heat:-$pct}"; printf -v BAR '\033[38;2;%d;%d;%dm%s%s' "$r" "$g" "$b" "$CH" "$reset"
+    return
+  fi
   if [[ $indicator_style == ring ]]; then
-    local h3 h4 rem arc
+    local h3 h4 rem arc grey="$ring_grey;$ring_grey;$ring_grey" hue
+    # A draining ring empties clockwise from the top: the arc is the part gone, in grey, and the rest keeps the colour.
+    [[ -n $heat ]]&&pct=$((100-pct))
     # UTF-8 of U+FF000+n is F3 BF (80 + n/64) (80 + n%64); printf \x works in Bash 3.2, \U does not.
     printf -v h3 '%02X' $((0x80+pct/64)); printf -v h4 '%02X' $((0x80+pct%64)); printf -v rem "\\xF3\\xBF\\x$h3\\x$h4"
     printf -v h3 '%02X' $((0x80+(128+pct)/64)); printf -v h4 '%02X' $((0x80+(128+pct)%64)); printf -v arc "\\xF3\\xBF\\x$h3\\x$h4"
     if [[ -n ${NO_COLOR:-} ]]; then BAR=$rem$arc; return; fi
-    heat_rgb "$pct"; printf -v BAR '\033[38;2;%d;%d;%dm%s\033[38;2;%d;%d;%dm%s%s' "$ring_grey" "$ring_grey" "$ring_grey" "$rem" "$r" "$g" "$b" "$arc" "$reset"
+    heat_rgb "${heat:-$pct}"; hue="$r;$g;$b"
+    if [[ -n $heat ]]; then BAR=$'\033[38;2;'"${hue}m$rem"$'\033[38;2;'"${grey}m$arc$reset"
+    else BAR=$'\033[38;2;'"${grey}m$rem"$'\033[38;2;'"${hue}m$arc$reset"; fi
     return
   fi
-  # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
-  full=$(((pct*width+50)/100)); ((pct>0&&full==0))&&full=1
-  BAR='['
-  for ((i=0;i<full;i++)); do
-    pos=$((i*100/width)); heat_rgb "$pos"
-    if [[ -n ${NO_COLOR:-} ]]; then BAR+='█'; else printf -v cell '\033[38;2;%d;%d;%dm█' "$r" "$g" "$b"; BAR+=$cell; fi
+  # Eighths of a cell. The partial cell and the track share one background, so nothing shows between them. Any use at
+  # all draws a sliver, and only 100% fills the bar. Without colour the track is drawn as ░.
+  n=$(((pct*width*8+50)/100)); ((pct>0&&n==0))&&n=1; ((pct<100&&n>=width*8))&&n=$((width*8-1))
+  full=$((n/8)); cell=${EIGHTHS[n%8]}
+  if [[ -n ${NO_COLOR:-} ]]; then
+    for ((i=0;i<full;i++)); do BAR+='█'; done; BAR+=$cell
+    for ((i=full+(n%8>0);i<width;i++)); do BAR+='░'; done; return
+  fi
+  BAR=$'\033[48;2;'"$ring_grey;$ring_grey;${ring_grey}m"
+  for ((i=0;i<full+(n%8>0);i++)); do
+    pos=${heat:-$((i*100/width))}; heat_rgb "$pos"
+    printf -v hue '\033[38;2;%d;%d;%dm' "$r" "$g" "$b"
+    if ((i<full)); then BAR+="${hue}█"; else BAR+=$hue$cell; fi
   done
-  ((full<width))&&BAR+=$empty_color; for ((i=full;i<width;i++)); do BAR+='░'; done; BAR+="$reset]"
+  for ((;i<width;i++)); do BAR+=' '; done; BAR+=$reset
 }
 # Display cells of a string: strip SGR, count characters, then add one more cell for each East Asian Wide or emoji
 # code point (user labels, model names, and paths may carry them). Pure bash; the wide scan only runs on exotic text.
@@ -222,19 +271,75 @@ count_wide() {
   done
 }
 
-model=$(jq -r '.model.display_name//"Claude"' <<<"$input"); used=$(jq -r '.context_window.used_percentage//"null"' <<<"$input"); total_in=$(jq -r '.context_window.total_input_tokens//0' <<<"$input"); ctx=$(jq -r '.context_window.context_window_size//0' <<<"$input"); five=$(jq -r '.rate_limits.five_hour.used_percentage//"null"' <<<"$input"); seven=$(jq -r '.rate_limits.seven_day.used_percentage//"null"' <<<"$input")
+model=$(jq -r '.model.display_name//"Claude"' <<<"$input"); used=$(jq -r '.context_window.used_percentage//"null"' <<<"$input"); read -r in_tok total_in < <(jq -r '(.context_window.total_input_tokens//0|floor) as $i|"\($i) \($i+(.context_window.total_output_tokens//0|floor))"' <<<"$input"); ctx=$(jq -r '.context_window.context_window_size//0' <<<"$input"); five=$(jq -r '.rate_limits.five_hour.used_percentage//"null"' <<<"$input"); seven=$(jq -r '.rate_limits.seven_day.used_percentage//"null"' <<<"$input")
 fable=null
 if [[ -r $cache_file ]]; then at=$(jq -r '.fetched_at//0' "$cache_file" 2>/dev/null||printf 0); [[ $at =~ ^[0-9]+$ ]]&&(( $(date +%s)-at<=max_stale ))&&fable=$(jq -r '.used_percentage//"null"' "$cache_file" 2>/dev/null||printf null); fi
 
 # ---- values and labels, computed once (the fit loop below must not fork) ----
 segments=$default_segments; [[ -n $cfg ]]&&segments=$(jq -c '.segments//$d' --argjson d "$default_segments" "$cfg")
 seg_list=(); while IFS= read -r s; do seg_list+=("$s"); done < <(jq -r '.[]'<<<"$segments")
-L_ctx=$(get_label context ctx) L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
-W_ctx=$(get_width context 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 15) W_five=$(get_width five_hour 12) W_seven=$(get_width seven_day 12) W_fable=$(get_width fable 12)
+L_ctx=$(get_label context ctx) L_compact=$(get_label compact '') L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
+W_ctx=$(get_width context 12) W_compact=$(get_width compact 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 15) W_five=$(get_width five_hour 12) W_seven=$(get_width seven_day 12) W_fable=$(get_width fable 12)
 profile=${CLAUDE_PROFILE:-}; if [[ -z $profile && -n ${CLAUDE_CONFIG_DIR:-} ]]; then _b=${CLAUDE_CONFIG_DIR##*/}; [[ $_b == .claude-* ]]&&profile=${_b#.claude-}; fi
 cwd=${PWD/#$HOME/\~}; ((${#cwd}>30))&&cwd="…/$(basename "$(dirname "$PWD")")/$(basename "$PWD")"
 ctx_pct=; ctx_used1= ctx_used0= ctx_total1= ctx_total0=
-if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(printf '%.0f' "$used"); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
+# The percentage is total_input_tokens of context_window_size, rounded half up, so it shares the printed total. Claude Code's
+# used_percentage is measured against the auto-compact window since 2.1.336 (88% beside 352.9K/1M); it only gates the segment.
+if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(((in_tok*200+ctx)/(2*ctx))); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
+# ---- compact slot: percentage left until auto-compact fires. compact_pct is the share used and sets the colour; the bar
+# and the number show 100 minus it, as Claude Code counts: full and green, then shrinking and reddening. ----
+# Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
+# autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
+env_on() { case ${1:-} in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) return 0;; esac; return 1; }
+compact_on=1 compact_pct=
+if env_on "${DISABLE_COMPACT:-}" || env_on "${DISABLE_AUTO_COMPACT:-}"; then compact_on=0
+else
+  project_dir=$(jq -r '.workspace.project_dir//.cwd//empty' <<<"$input"); [[ -n $project_dir ]]||project_dir=$PWD
+  for _f in "$project_dir/.claude/settings.local.json" "$project_dir/.claude/settings.json" "$config_dir/settings.json"; do
+    [[ -r $_f ]]||continue
+    _v=$(jq -r '.autoCompactEnabled|if type=="boolean" then tostring else "" end' "$_f" 2>/dev/null)
+    [[ -n $_v ]]&&{ [[ $_v == false ]]&&compact_on=0; break; }
+  done
+fi
+# The plugin's mod knows the token count where compaction fires (autoCompactThreshold) and leaves it in the cache, one
+# file per session, or "off". That is the session's live state, so it beats the settings files above (/config, managed
+# settings and --settings do not show there). Without it (an older Claude Code, a session just started) the count is
+# worked out below.
+trigger=0 session_id=$(jq -r '.session_id//empty' <<<"$input")
+if [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY && -r $cache_dir/compact/$session_id ]]; then
+  read -r _t <"$cache_dir/compact/$session_id"; if [[ $_t == off ]]; then compact_on=0
+  elif [[ $_t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_t>0)); then compact_on=1 trigger=$((10#$_t)); fi
+fi
+reported=$trigger # the only count the label prints: a worked-out one can be far off while little is used
+# Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
+# itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
+# COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
+# window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
+_p=0; [[ $used == null ]]||_p=$(printf '%.0f' "$used")
+if ((compact_on&&trigger==0)) && [[ $used != null ]]; then
+  # A percentage that rounds to 0 says nothing about the window: use the context size.
+  window=$ctx
+  if ((_p>0&&in_tok>0)); then
+    for _s in 100000 50000 10000 5000 1000 1; do
+      window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((ctx>0&&window>ctx))&&window=$ctx; ((window>0))||continue
+      (((in_tok*200+window)/(2*window)==_p))&&break
+    done
+  fi
+  trigger=$((window-COMPACT_RESERVE_TOKENS-COMPACT_MARGIN_TOKENS))
+  _o=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
+  if [[ $_o =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_o>=1&&10#$_o<=100)); then
+    _o=$(((window-COMPACT_RESERVE_TOKENS)*10#$_o/100)); ((_o<trigger))&&trigger=$_o
+  fi
+fi
+if ((compact_on)) && [[ $used != null ]]; then
+  # Round what is left, as Claude Code does, so the two always add up to 100.
+  if ((trigger<=0)); then compact_pct=$_p; elif ((total_in>=trigger)); then compact_pct=100
+  else compact_pct=$((100-((trigger-total_in)*200+trigger)/(2*trigger))); fi
+fi
+# displayCompactionWhenAutoIsOff=false: the slot leaves the list before any layout work.
+if ((!compact_on)) && [[ -n $cfg && $(jq -r '.displayCompactionWhenAutoIsOff==false' "$cfg") == true ]]; then
+  _l=(); for s in ${seg_list[@]+"${seg_list[@]}"}; do [[ $s == compact ]]||_l+=("$s"); done; seg_list=(${_l[@]+"${_l[@]}"})
+fi
 disk_pct= disk_free1= disk_free0=
 _x=$(df -k / 2>/dev/null|tail -1); if [[ -n $_x ]]; then _t=$(awk '{print $2}'<<<"$_x"); _a=$(awk '{print $4}'<<<"$_x"); if ((_t>0)); then disk_pct=$(((_t-_a)*100/_t)); disk_free1=$(fmt_bytes $((_a*1024)) 1); disk_free0=$(fmt_bytes $((_a*1024)) 0); fi; fi
 tmp_pct= tmp_free1= tmp_free0=
@@ -242,38 +347,40 @@ _x=$(df -k /tmp 2>/dev/null|tail -1); if [[ $(awk '{print $1}'<<<"$_x") == tmpfs
 five_pct=; [[ $five != null && -n $five ]]&&five_pct=$(printf '%.0f' "$five")
 seven_pct=; [[ $seven != null && -n $seven ]]&&seven_pct=$(printf '%.0f' "$seven")
 fable_pct=; [[ $fable != null && -n $fable ]]&&fable_pct=$(printf '%.0f' "$fable")
-# Reset text per slot, once: resets_at rounded up to the minute, then clock (local HH:MM / day code + day of month + |HH:MM) or countdown.
+# Reset text per slot, once: resets_at rounded up to the minute, then clock (local 12-hour h:MMa|p / day code + day of month
+# + |h:MMa|p) or countdown.
 five_reset= seven_reset=
-if [[ $resets_mode != off ]]; then
+if [[ $five_on == true || $seven_on == true ]]; then
   now=${CLAUDE_STATUSLINE_NOW:-}; [[ $now =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || now=$(date +%s)
-  { IFS= read -r five_reset; IFS= read -r seven_reset; } < <(jq -r --arg mode "$resets_mode" --argjson now "$now" --arg g "$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW" --arg days "${WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[*]}" --argjson max "$RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC" '
+  { IFS= read -r five_reset; IFS= read -r seven_reset; } < <(jq -r --arg mode "$resets_mode" --argjson now "$now" --arg days "${WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[*]}" --argjson max "$RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC" '
+    def t12: (strflocaltime("%H")|tonumber) as $h | "\((($h+11)%12)+1):\(strflocaltime("%M"))\(if $h < 12 then "a" else "p" end)";
     def txt($slot): if type != "number" or . < 0 or . > $max then "" else ((./60|ceil)*60) as $at |
       if $mode == "clock" then
-        if $slot == "5h" then $at|strflocaltime("%H:%M") else ($days|split(" "))[$at|strflocaltime("%w")|tonumber] + ($at|strflocaltime("%d|%H:%M")) end
+        if $slot == "5h" then $at|t12 else ($days|split(" "))[$at|strflocaltime("%w")|tonumber] + ($at|strflocaltime("%d|")) + ($at|t12) end
       else ((($at-$now)/60|ceil) as $c | if $c > 0 then $c else 0 end) as $m |
         if $m >= 1440 then "\($m/1440|floor)d\($m%1440/60|floor)h" elif $m >= 60 then "\($m/60|floor)h\($m%60)m" else "\($m)m" end
-      end | $g + . end;
+      end end;
     (.rate_limits.five_hour.resets_at|txt("5h")), (.rate_limits.seven_day.resets_at|txt("7d"))' <<<"$input" 2>/dev/null)
 fi
-# Appended to a 5h/7d slot's values: reset text and the click glyph, or the "hidden" glyph when resets are off.
-reset_tail() { if [[ $resets_mode == off ]]; then TAIL=" $value_color$RESETS_CLICK_GLYPH_HIDDEN_SQUARED_PLUS_THEN_LEFT_POINTING_SMALL_TRIANGLE$reset"; else TAIL=" $value_color${1:+$1 }$RESETS_CLICK_GLYPH_SHOWN_SQUARED_MINUS_THEN_LEFT_POINTING_SMALL_TRIANGLE$reset"; fi; }
-reset_tail "$five_reset"; five_tail=$TAIL; reset_tail "$seven_reset"; seven_tail=$TAIL
+# Appended to a 5h/7d slot's values: the reset text, if any and shown for that slot.
+reset_tail() { TAIL=; [[ $2 == true && -n $1 ]]&&TAIL=" $value_color$1$reset"; }
+reset_tail "$five_reset" "$five_on"; five_tail=$TAIL; reset_tail "$seven_reset" "$seven_on"; seven_tail=$TAIL
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-default_ladder='resets disk_label ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label seven_segment five_segment'
+default_ladder='compact_int compact_word compact_no_count resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
 ladder=$default_ladder; [[ -n $cfg ]]&&ladder=$(jq -r --arg d "$default_ladder" '(.fit.ladder // ($d|split(" ")))|join(" ")' "$cfg")
 fit_rows=$(get_cfg '.fit.rows' '1')
 # Ladder flags live in one space-delimited string (Bash 3.2 has no associative arrays): F=" a b ".
 F=" "
 paren() { if [[ $F == *" no_parens "* ]]; then P=$1; else P="($1)"; fi; }
 lab() { printf '%s%s%s' "$label_color" "$1" "$reset"; }   # only used outside the fit loop
-pct_paren() { pct_text "$1"; paren "$PCT"; }               # sets P
+pct_paren() { pct_text "$1" "${3:-}"; [[ -n ${2:-} ]]&&PCT=$2$PCT$link_close; paren "$PCT"; }  # sets P; $2 links the N%, $3 is printed instead of $1
 
 # Builders fill seg_top[] (label + bar) and seg_bot[] (values). A segment with both empty is omitted.
 build() {
   local s top bot used total pct free1 free0 L W
-  seg_top=() seg_bot=() seg_link=()
-  for s in "${seg_list[@]}"; do
+  seg_top=() seg_bot=()
+  for s in ${seg_list[@]+"${seg_list[@]}"}; do
     top= bot=
     case $s in
       model) top="$model_color$model$reset" ;;
@@ -288,6 +395,26 @@ build() {
           [[ $F == *" ctx_no_total "* ]]||bot+="$value_color${bot:+/}$total$reset"
           pct_paren "$ctx_pct"; bot+=${bot:+ }$P
         else bar 0 "$W_ctx"; top+=${BAR:+${top:+ }$BAR}; fi ;;
+      compact)
+        # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
+        [[ $F != *" compact_segment "* ]]||continue
+        if [[ $F == *" compact_label "* ]]; then ((compact_on))||continue
+        else
+          # Without a configured label it says where compaction fires, in five lengths (compact @ 367.0K, compact @ 367K,
+          # cpt @ 367K, compact, cpt); the count is Claude Code's own, or absent.
+          if [[ -n $L_compact ]]; then L=$L_compact
+          elif ((!compact_on||reported<=0)) || [[ $F == *" compact_no_count "* ]]; then L=compact
+          else
+            L=compact; [[ $F == *" compact_word "* ]]&&L=cpt
+            if [[ $F == *" compact_int "* ]]; then L+=" @ $(((reported+500)/1000))K"
+            else L+=" @ $(((reported+50)/1000)).$(((reported+50)%1000/100))K"; fi
+          fi
+          [[ $F == *" compact_short "* && ${#L} -gt 3 ]]&&L=cpt
+          top="$label_color$L$reset"
+        fi
+        if ((!compact_on)); then paren "${value_color}OFF$reset"; bot=$P
+        elif [[ -n $compact_pct ]]; then bar $((100-compact_pct)) "$W_compact" "$compact_pct"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$compact_pct" "" $((100-compact_pct)); bot=$P
+        else bar 0 "$W_compact"; top+=${BAR:+${top:+ }$BAR}; fi ;;
       disk|tmp)
         if [[ $s == disk ]]; then pct=$disk_pct free1=$disk_free1 free0=$disk_free0 L=$L_disk W=$W_disk; else pct=$tmp_pct free1=$tmp_free1 free0=$tmp_free0 L=$L_tmp W=$W_tmp; fi
         [[ -n $pct ]]||continue
@@ -296,10 +423,10 @@ build() {
         if [[ $F != *" disk_value "* ]]; then if [[ $F == *" disk_int "* ]]; then bot="$value_color$free0$reset"; else bot="$value_color$free1$reset"; fi; [[ $F == *" no_free "* ]]||bot+=" free"; fi ;;
       five_hour)
         [[ -n $five_pct && $F != *" five_segment "* ]]||continue
-        [[ $F == *" five_label "* ]]||top="$label_color$L_five$reset"; bar "$five_pct" "$W_five"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$five_pct"; bot=$P; [[ $F == *" resets "* ]]||bot+=$five_tail ;;
+        [[ $F == *" five_label "* ]]||top="$label_color$L_five$reset"; bar "$five_pct" "$W_five"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$five_pct" "$link5"; bot=$P; [[ $F == *" resets "* ]]||bot+=$five_tail ;;
       seven_day)
         [[ -n $seven_pct && $F != *" seven_segment "* ]]||continue
-        [[ $F == *" seven_label "* ]]||top="$label_color$L_seven$reset"; bar "$seven_pct" "$W_seven"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$seven_pct"; bot=$P; [[ $F == *" resets "* ]]||bot+=$seven_tail ;;
+        [[ $F == *" seven_label "* ]]||top="$label_color$L_seven$reset"; bar "$seven_pct" "$W_seven"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$seven_pct" "$link7"; bot=$P; [[ $F == *" resets "* ]]||bot+=$seven_tail ;;
       fable)
         [[ $F != *" fable_segment "* ]]||continue
         if [[ $F == *" fable_label "* ]]; then :; elif [[ $F == *" fable_short "* ]]; then top="$label_color${L_fable:0:1}$reset"; else top="$label_color$L_fable$reset"; fi
@@ -307,20 +434,16 @@ build() {
     esac
     [[ -n $top$bot ]]||continue
     seg_top+=("$top"); seg_bot+=("$bot")
-    case $s in five_hour) seg_link+=("$link5");; seven_day) seg_link+=("$link7");; *) seg_link+=("");; esac
   done
 }
-# Wraps text $2 in link $1 (sets LNK); empty text or no link leaves it bare.
-wrap_link() { LNK=$2; [[ -n $1 && -n $2 ]]&&LNK=$1$2$link_close; }
 # flat: one row, "top bot" per segment. stacked: two rows, each segment padded to max(top,bot) so columns align.
-assemble_flat() { local i part out=; for i in "${!seg_top[@]}"; do part=${seg_top[i]}; [[ -n $part && -n ${seg_bot[i]} ]]&&part+=' '; part+=${seg_bot[i]}; wrap_link "${seg_link[i]}" "$part"; out+=${out:+$sep}$LNK; done; row1=$out row2=; }
+assemble_flat() { local i part out=; for i in "${!seg_top[@]}"; do part=${seg_top[i]}; [[ -n $part && -n ${seg_bot[i]} ]]&&part+=' '; part+=${seg_bot[i]}; out+=${out:+$sep}$part; done; row1=$out row2=; }
 assemble_stacked() {
   local i t b wt wb w pad r1= r2=
   for i in "${!seg_top[@]}"; do
     t=${seg_top[i]} b=${seg_bot[i]}; cells "$t"; wt=$N; cells "$b"; wb=$N; w=$((wt>wb?wt:wb))
-    # Padding stays outside the link.
-    wrap_link "${seg_link[i]}" "$t"; printf -v pad '%*s' $((w-wt)) ''; r1+=${r1:+$sep}$LNK$pad
-    wrap_link "${seg_link[i]}" "$b"; printf -v pad '%*s' $((w-wb)) ''; r2+=${r2:+$sep}$LNK$pad
+    printf -v pad '%*s' $((w-wt)) ''; r1+=${r1:+$sep}$t$pad
+    printf -v pad '%*s' $((w-wb)) ''; r2+=${r2:+$sep}$b$pad
   done
   # Claude Code trims leading whitespace per row; pad row starts with U+2800 (renders blank, counts one cell).
   local lead; lead=${r1%%[! ]*}; r1=${lead// /⠀}${r1:${#lead}}; lead=${r2%%[! ]*}; r2=${lead// /⠀}${r2:${#lead}}
@@ -339,7 +462,7 @@ budget=$((COLUMNS-STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS-fit_reserve)); ((budg
 try_layouts&&emit
 # Stage 2: shrink bars uniformly. Walk the shared ratio down one cell at a time (stacked cells are bounded by their
 # value row, so a bar cell does not always buy a column) and stop at the first ratio that fits or breaks the floor.
-widths=; for s in "${seg_list[@]}"; do case $s in context)widths+=" $W_ctx";; disk)[[ -n $disk_pct ]]&&widths+=" $W_disk";; tmp)[[ -n $tmp_pct ]]&&widths+=" $W_tmp";; five_hour)[[ -n $five_pct ]]&&widths+=" $W_five";; seven_day)[[ -n $seven_pct ]]&&widths+=" $W_seven";; fable)widths+=" $W_fable";; esac; done
+widths=; for s in ${seg_list[@]+"${seg_list[@]}"}; do case $s in context)widths+=" $W_ctx";; compact)((compact_on))&&widths+=" $W_compact";; disk)[[ -n $disk_pct ]]&&widths+=" $W_disk";; tmp)[[ -n $tmp_pct ]]&&widths+=" $W_tmp";; five_hour)[[ -n $five_pct ]]&&widths+=" $W_five";; seven_day)[[ -n $seven_pct ]]&&widths+=" $W_seven";; fable)widths+=" $W_fable";; esac; done
 total=0; for w in $widths; do total=$((total+w)); done
 # Largest shared ratio in [floor, full] whose layout fits; fits is monotonic in the ratio, so binary search.
 shrink_layout() { # $1 = flat|stacked. Sets scale and rows on success.
@@ -364,6 +487,14 @@ fi
 if ((total>0)); then
   shrink_layout flat&&{ pad_rows; emit; }
   ((fit_rows>=2))&&shrink_layout stacked&&{ pad_rows; emit; }
+fi
+# Stage 2b: the words of the compact label go before any bar does.
+if ((total>0)); then
+  for step in compact_int compact_word compact_no_count; do
+    [[ " $ladder " == *" $step "* ]]||continue
+    F+="$step "; shrink_layout flat&&{ pad_rows; emit; }
+  done
+  F=" "
 fi
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
 if ((fit_rows>=2&&total>0)); then
