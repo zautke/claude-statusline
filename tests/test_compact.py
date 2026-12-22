@@ -108,7 +108,10 @@ def cases(run):
     yield "a million and more stays in K", lambda: text("compact @ 1167.0K ███████████▉ (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
     for bad in ("", "0", "x", "-5"):
         yield f"reported {bad!r} is ignored", lambda b=bad: text(on, reported=b)
-    yield "off beats a reported threshold", lambda: text(off, user=false, reported="367000")
+    # The mod hands over the session's live state, which beats every settings file and variable.
+    yield "live on beats the settings", lambda: text("compact @ 366.6K ███████████▊ (98%)", data=payload(8000, 0, 2, 1000000), user=false, reported="366550")
+    yield "live off beats the settings", lambda: text(off, reported="off")
+    yield "live off hides the slot too", lambda: text(None, dict(bar, displayCompactionWhenAutoIsOff=False, segments=["model", "compact"]), reported="off")
     for name in DISABLERS[:2]:
         yield f"off: {name}", lambda n=name: text(off, env={n: "1"})
         yield f"on: {name}=0", lambda n=name: text(on, env={n: "0"})
@@ -230,8 +233,9 @@ def cases(run):
 
     def progression(user):
         """At the exact width of the k-step line the default ladder shows k steps; one column less shows the next."""
+        live = "off" if user else "167000"
         def floor(k):
-            return run({"segments": PIN, "fit": {"ladder": LADDER[:k]}}, cols=6, user=user, reported="167000")
+            return run({"segments": PIN, "fit": {"ladder": LADDER[:k]}}, cols=6, user=user, reported=live)
         with ThreadPoolExecutor(4) as pool:
             floors = list(pool.map(floor, range(len(LADDER) + 1)))
         # A step with nothing to give (compact_segment once OFF has left, resets with no reset times) is walked past.
@@ -239,11 +243,11 @@ def cases(run):
         idle = {LADDER[k - 1] for k in range(1, len(floors)) if floors[k] == floors[k - 1]}
         assert idle == {"resets"} | ({"compact_int", "compact_no_count", "compact_word", "compact_segment"} if user else set()), idle
         def check(k):
-            at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user, reported="167000")
+            at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user, reported=live)
             assert at == lines[k], f"width {len(lines[k])}: want {lines[k]!r}, got {at!r}"
             if k + 1 < len(lines):
                 assert len(lines[k + 1]) < len(lines[k]), lines[k + 1]
-                below = run({"segments": PIN}, cols=len(lines[k]) + MARGIN - 1, user=user, reported="167000")
+                below = run({"segments": PIN}, cols=len(lines[k]) + MARGIN - 1, user=user, reported=live)
                 assert below == lines[k + 1], f"below {len(lines[k])}: want {lines[k + 1]!r}, got {below!r}"
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(check, range(len(lines))))

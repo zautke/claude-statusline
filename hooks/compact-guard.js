@@ -29,10 +29,11 @@ export function loadConfig(raw) {
   return { enabled: g.enabled !== false, rules }
 }
 
-// What a context usage with its breakdown says: { threshold, tokens, left }. No threshold: auto-compact is off. No
+// What a context usage with its breakdown says: { threshold, tokens, left }, or { isOff } when auto-compact is off. No
 // tokens: no response yet in this window (a fresh or just compacted conversation). Output tokens count towards
 // compaction, and the rounding is Claude Code's own ("N% until auto-compact").
 export function reading(context) {
+  if (context?.breakdown?.isAutoCompactEnabled === false) return { isOff: true }
   const threshold = context?.breakdown?.autoCompactThreshold
   if (!(threshold > 0)) return {}
   if (context.tokens === undefined) return { threshold }

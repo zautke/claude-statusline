@@ -302,10 +302,13 @@ else
   done
 fi
 # The plugin's mod knows the token count where compaction fires (autoCompactThreshold) and leaves it in the cache, one
-# file per session. Without it (an older Claude Code, a session just started) the count is worked out below.
+# file per session, or "off". That is the session's live state, so it beats the settings files above (/config, managed
+# settings and --settings do not show there). Without it (an older Claude Code, a session just started) the count is
+# worked out below.
 trigger=0 session_id=$(jq -r '.session_id//empty' <<<"$input")
-if ((compact_on)) && [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY && -r $cache_dir/compact/$session_id ]]; then
-  read -r _t <"$cache_dir/compact/$session_id"; [[ $_t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]]&&trigger=$((10#$_t))
+if [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY && -r $cache_dir/compact/$session_id ]]; then
+  read -r _t <"$cache_dir/compact/$session_id"; if [[ $_t == off ]]; then compact_on=0
+  elif [[ $_t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_t>0)); then compact_on=1 trigger=$((10#$_t)); fi
 fi
 reported=$trigger # the only count the label prints: a worked-out one can be far off while little is used
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
