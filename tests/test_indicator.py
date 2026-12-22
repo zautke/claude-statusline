@@ -144,7 +144,7 @@ def case_toggle(rig):
     before = command()
     started = time.time()
     out = rig.toggle("--set", "toggle")
-    assert out.returncode == 0 and "Reset times" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    assert out.returncode == 0 and "Reset times" in out.stdout and not out.stderr, (out.returncode, out.stdout, out.stderr)
     assert time.time() - started < 15, "the grey timer must not hold the caller"
     kind, until = (rig.ind / "action").read_text(encoding="utf-8").split()[:2]
     assert kind == "done" and int(until) >= int(started) + 2, (kind, until)
@@ -171,6 +171,8 @@ def case_resize(rig):
 
 
 def case_usage(rig):
+    out = rig.toggle("--redraw")
+    assert (out.returncode, out.stdout, out.stderr) == (0, "", ""), out
     for bad in (["--settle", "../x:1"], ["--settle"], ["--redraw", "--sync"]):
         assert rig.toggle(*bad).returncode == 2, bad
 

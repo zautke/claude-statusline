@@ -55,7 +55,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $n++
 }
 if ($n -ne 1 -or ($slot -and $action -cne 'set')) { UsageFail }
-if (-not ("${action}:$value" -cin 'set:on', 'set:off', 'set:toggle', 'format:clock', 'format:countdown', 'get:', 'sync:' -or $action -ceq 'url')) { UsageFail }
+if (-not ("${action}:$value" -cin 'set:on', 'set:off', 'set:toggle', 'format:clock', 'format:countdown', 'get:', 'sync:', 'redraw:' -or $action -cin 'url', 'settle')) { UsageFail }
 
 $homeDir = if ($IsWindows) { $env:USERPROFILE } else { $env:HOME }
 $cfg = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $homeDir '.claude' }
