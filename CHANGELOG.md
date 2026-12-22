@@ -7,10 +7,13 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.6] - 2026-12-21
+
 ### Added
 
 - Rings in the PowerShell renderer (Windows), and `ring.mode` in both renderers: `slice8` (Nerd Font pie, one cell, 9 steps), `unicode` (`○◔◑◕●`, any font), `lab5` (the two-cell laboratory ring) or `auto`, which picks `slice8` when the Windows Terminal profile uses a Nerd Font (`feat/windows-rings`)
   - 227 · [a24678c](https://github.com/zautke/claude-statusline/commit/a24678c3ad86a5179c0579d5d3c22215b871e2a1) feat(statusline): rings on Windows, ring.mode slice8, unicode, lab5 or auto
+  - 228 · [803f888](https://github.com/zautke/claude-statusline/commit/803f88850ee017c07ba75e393ddf6c89597c102d) fix(statusline): find Windows Terminal's settings without WT_SETTINGS_DIR
 
 ## [3.7.5] - 2026-12-21
 
@@ -277,7 +280,8 @@ Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.5...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.6...HEAD
+[3.7.6]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.5...claude-statusline@3.7.6
 [3.7.5]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.4...claude-statusline@3.7.5
 [3.7.4]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...claude-statusline@3.7.4
 [3.7.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...claude-statusline@3.7.3
