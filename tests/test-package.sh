@@ -26,7 +26,7 @@ jq -e --arg n "$PLUGIN_NAME" '.name==$n' "$plugin/.claude-plugin/plugin.json" >/
 semver_ok "$(jq -r .version "$plugin/.claude-plugin/plugin.json")" || fail 'plugin.json version is not SemVer MAJOR.MINOR.PATCH[+BUILD]'
 jq -e --arg m "$MARKETPLACE" --arg n "$PLUGIN_NAME" '.name==$m and (.plugins|length)==1 and .plugins[0].name==$n and .plugins[0].source=="."' \
   "$plugin/.claude-plugin/marketplace.json" >/dev/null || fail 'marketplace.json identity'
-jq -e '.skill_name=="configure-statusline" and (.evals|length)==5' "$plugin/skills/configure-statusline/evals/evals.json" >/dev/null || fail 'skill evals'
+jq -e '.skill_name=="configure-statusline" and (.evals|length)==6' "$plugin/skills/configure-statusline/evals/evals.json" >/dev/null || fail 'skill evals'
 # Reset-toggle identity keys exist (usage sites are asserted as they land).
 [[ ${RESETS_COMMAND_NAME:-} == statusline-resets ]] || fail 'identity RESETS_COMMAND_NAME'
 [[ ${HELP_COMMAND_NAME:-} == statusline-help ]] || fail 'identity HELP_COMMAND_NAME'

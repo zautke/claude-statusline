@@ -45,13 +45,14 @@ UPDATE
 FILE
   \${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json. Start from the plugin's statusline.example.json; with no file, defaults apply.
 KEYS
-  segments           order and visibility: model profile cwd context disk tmp five_hour seven_day fable
+  segments           order and visibility: model profile cwd context compact disk tmp five_hour seven_day fable
   labels             text per segment, e.g. {"five_hour": "5h"}
   widths             bar length per segment, 1-128
   fit.rows           1, or 2 for two aligned rows before shrinking
   fit.reserve        cells held back from the terminal width, 0-200
   fit.min_bar_cells  smallest bar before bars drop, 1-128
-  fit.ladder         what to drop, in order, when the line is too long: resets disk_label ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label seven_segment five_segment
+  fit.ladder         what to drop, in order, when the line is too long: resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment
+  displayCompactionWhenAutoIsOff  true (default): the compact slot reads (OFF) while Claude Code's auto-compact is off; false: it is hidden then
   fable, resets, resets_format, usage_guard: see those topics.
 EDITING
   Ask the configure-statusline skill ("show Fable usage", "fit my split pane"), or edit the file. An invalid file is refused with the exact error; an unknown ladder step rejects the config.`,

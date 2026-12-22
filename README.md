@@ -27,6 +27,7 @@ It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a u
 - [Segments](#segments)
 - [Install](#install)
 - [Configure](#configure)
+- [Auto-compact](#auto-compact)
 - [Reset times](#reset-times)
 - [Usage guard](#usage-guard)
 - [Fable usage](#fable-usage)
@@ -73,21 +74,24 @@ After the bars are gone, these steps are applied one at a time, in this order. E
 |---|---|---|
 | 1 | `resets` | Reset times on the 5h and 7d slots |
 | 2 | `disk_label` | The `disk` label |
-| 3 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
-| 4 | `no_parens` | Parentheses around percentages |
-| 5 | `disk_int` | Decimals in free disk space (`47.9G` becomes `48G`) |
-| 6 | `ctx_no_total` | The context window size (`/1M`) |
-| 7 | `no_free` | The word `free` |
-| 8 | `fable_short` | Shortens the Fable label to its first letter (`F`) |
-| 9 | `disk_value` | The free disk space value |
-| 10 | `ctx_no_used` | The context token count |
-| 11 | `fable_label` | The Fable label |
-| 12 | `fable_segment` | The whole Fable segment |
-| 13 | `seven_label` | The `7d` label |
-| 14 | `five_label` | The `5h` label |
-| 15 | `ctx_label` | The `ctx` label |
-| 16 | `seven_segment` | The whole 7d segment |
-| 17 | `five_segment` | The whole 5h segment |
+| 3 | `compact_short` | Shortens the `compact` label to `cpt` |
+| 4 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
+| 5 | `no_parens` | Parentheses around percentages |
+| 6 | `disk_int` | Decimals in free disk space (`47.9G` becomes `48G`) |
+| 7 | `ctx_no_total` | The context window size (`/1M`) |
+| 8 | `no_free` | The word `free` |
+| 9 | `fable_short` | Shortens the Fable label to its first letter (`F`) |
+| 10 | `disk_value` | The free disk space value |
+| 11 | `ctx_no_used` | The context token count |
+| 12 | `fable_label` | The Fable label |
+| 13 | `fable_segment` | The whole Fable segment |
+| 14 | `seven_label` | The `7d` label |
+| 15 | `five_label` | The `5h` label |
+| 16 | `ctx_label` | The `ctx` label |
+| 17 | `compact_label` | The `compact` label; when the slot reads `(OFF)`, the whole slot |
+| 18 | `compact_segment` | The whole compact segment |
+| 19 | `seven_segment` | The whole 7d segment |
+| 20 | `five_segment` | The whole 5h segment |
 
 The order is configurable through `fit.ladder`. Leave out a step and the renderer never takes it.
 
@@ -96,24 +100,25 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-210  Opus 5.5 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (42%) ● disk [██████████░░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻12:40a ● 7d [███████░░░░░] (57%) ↻W23|12:00a ● Fable [██░░░░░░░░░░] (15%)
-175  Opus 5.5 ● …/dev/acme-api ● ctx [███░░░░] 413.6K/1M (42%) ● disk [██████░] 37.0G free ● 5h [███░░░░] (39%) ↻12:40a ● 7d [████░░░] (57%) ↻W23|12:00a ● Fable [█░░░░░░] (15%)
-150  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 37.0G free ● 5h (39%) ↻12:40a ● 7d (57%) ↻W23|12:00a ● Fable (15%)
-125  Opus 5.5 ● …/dev/acme-api ● ctx 413.6K/1M (42%) ● disk 37.0G free ● 5h (39%) ↻12:40a ● 7d (57%) ↻W23|12:00a ● Fable (15%)
- 98  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M (42%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
- 88  Opus 5.5 ● …/dev/acme-api ● ctx 414K/1M 42% ● 37G free ● 5h 39% ● 7d 57% ● Fable 15%
- 78  Opus 5.5 ● …/dev/acme-api ● ctx 414K 42% ● 37G ● 5h 39% ● 7d 57% ● F 15%
- 68  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57% ● F 15%
- 58  Opus 5.5 ● …/dev/acme-api ● ctx 42% ● 5h 39% ● 7d 57%
- 48  Opus 5.5 ● …/dev/acme-api ● 42% ● 39% ● 57%
- 40  Opus 5.5 ● …/dev/acme-api ● 42%
+235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (41%) ● compact [███████████░] (89%) ● disk [███████████░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻1:20a ● 7d [███████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░░] (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx [██░░░░] 413.6K/1M (41%) ● compact [█████░] (89%) ● disk [██████] 37.0G free ● 5h [██░░░░] (39%) ↻1:20a ● 7d [███░░░] (57%) ↻R24|12:00a ● Fable [█░░░░░] (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (89%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (89%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (89%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
+100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 89% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
+ 88  Opus 5.6 ● …/dev/acme-api ● ctx 414K 41% ● cpt 89% ● 37G ● 5h 39% ● 7d 57% ● F 15%
+ 78  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 89% ● 5h 39% ● 7d 57% ● F 15%
+ 68  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 89% ● 5h 39% ● 7d 57%
+ 58  Opus 5.6 ● …/dev/acme-api ● 41% ● cpt 89% ● 39% ● 57%
+ 48  Opus 5.6 ● …/dev/acme-api ● 41% ● 39% ● 57%
+ 40  Opus 5.6 ● …/dev/acme-api ● 41%
 ```
 
-With `"fit": {"rows": 2}`, bars survive in a 100-column pane:
+With `"fit": {"rows": 2}`, bars survive in a 112-column pane:
 
 ```text
-Opus 5.5 ● …/dev/acme-api ● ctx [██░░░]   ● [████░]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
-         ●                ● 414K/1M (42%) ● 37.0G free ● (39%)      ● (57%)      ● (15%)
+Opus 5.6 ● …/dev/acme-api ● ctx [██░░░] ● cpt [████░] ● [█████]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
+         ●                ● 414K/1M 41% ● 89%         ● 37.0G free ● 39%        ● 57%        ● 15%
 ```
 
 Fitting does not stop at a few fixed breakpoints. The line is measured again after every step, down to the cell, so it fills the space it has.
@@ -126,6 +131,7 @@ Fitting does not stop at a few fixed breakpoints. The line is measured again aft
 | `profile` | Profile name, from `CLAUDE_PROFILE` or a `~/.claude-<name>` config directory | Environment |
 | `cwd` | Working directory, shortened to `…/parent/dir` past 30 characters | Environment |
 | `context` | Context bar, tokens used and window size, percentage. Counts the same tokens Claude Code shows above the prompt: input, cache reads and writes, and the last response's output | Claude Code stdin |
+| `compact` | How much of the context is used before auto-compact fires: 100% is the moment it does. `(OFF)` when auto-compact is off. See [Auto-compact](#auto-compact) | Claude Code stdin and settings |
 | `disk` | Root volume bar and free space | `df` |
 | `tmp` | `/tmp` bar and free space, shown only when `/tmp` is a tmpfs | `df` |
 | `five_hour` | 5-hour usage bar, percentage, reset time | `rate_limits.five_hour` |
@@ -175,11 +181,12 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 
 ```json
 {
-  "segments": ["model", "profile", "cwd", "context", "disk", "tmp", "five_hour", "seven_day", "fable"],
+  "segments": ["model", "profile", "cwd", "context", "compact", "disk", "tmp", "five_hour", "seven_day", "fable"],
   "labels":   {"five_hour": "5h", "seven_day": "7d", "fable": "Fable"},
-  "widths":   {"context": 12, "disk": 12, "tmp": 15, "five_hour": 12, "seven_day": 12, "fable": 12},
+  "widths":   {"context": 12, "compact": 12, "disk": 12, "tmp": 15, "five_hour": 12, "seven_day": 12, "fable": 12},
   "resets": true,
   "resets_format": "clock",
+  "displayCompactionWhenAutoIsOff": true,
   "fit": {"reserve": 0, "min_bar_cells": 5, "rows": 1},
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
   "usage_guard": {"enabled": true, "inject": true,
@@ -190,12 +197,13 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 
 | Key | Default | Meaning |
 |---|---|---|
-| `segments` | all nine | Which segments to show, in order. Each name at most once |
-| `labels` | `ctx`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment |
+| `segments` | all ten | Which segments to show, in order. Each name at most once |
+| `labels` | `ctx`, `compact`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
 | `resets` | `true` | Show reset times on the 5h and 7d slots |
 | `resets_format` | `"clock"` | `"clock"` (`↻10:40p`, `↻F20\|2:00p`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
+| `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |
 | `fit.rows` | `1` | `2` allows the two-row layout |
 | `fit.reserve` | `0` | Cells to leave free at the right edge, 0–200 |
 | `fit.min_bar_cells` | `5` | Bars are not shrunk below this many cells; below it they are dropped |
@@ -206,6 +214,16 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `usage_guard` | pause at 85% | See [Usage guard](#usage-guard) |
 
 The file is validated on every render. If it is invalid, the renderer uses the defaults rather than drawing a broken line.
+
+## Auto-compact
+
+The `ctx` segment measures the model's full context window. The `compact` segment measures the distance to auto-compact: it reaches 100% as compaction fires, and together with Claude Code's own `N% until auto-compact` it adds up to 100.
+
+Claude Code sends status lines a whole percentage of the auto-compact window, not the window itself. The renderer recovers the window from that percentage and measures against the point where compaction fires, 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
+
+The segment reads `(OFF)` when `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT` is set, or when `autoCompactEnabled` is `false` in the project's `.claude/settings.local.json`, its `.claude/settings.json` or your user settings; the first file that has the key decides. The `/config` toggle writes to your user settings. Managed settings and `--settings` are not read.
+
+If your `statusline.json` has its own `segments` or `fit.ladder`, add `compact` and its ladder steps to them.
 
 ## Reset times
 
@@ -300,7 +318,7 @@ Uninstall removes only what the installer added: the key binding, the click hand
 
 | | |
 |---|---|
-| Claude Code | 2.1.345 or later for the usage guard, `/statusline-help` and `/statusline-resets`. The status line alone works on earlier versions; re-fitting on resize needs 2.1.326 or later |
+| Claude Code | 2.1.345 or later for the usage guard, `/statusline-help` and `/statusline-resets`. The status line alone works on earlier versions; re-fitting on resize needs 2.1.326 or later, and the `compact` segment 2.1.336 or later |
 | macOS / Linux | `bash` (3.2 or later, so the stock macOS Bash works) and `jq`. The Fable segment also needs `curl` |
 | Windows | PowerShell 7 (`pwsh`) |
 | Fonts | Any monospace font with block elements. The experimental ring style needs the ring font in `lab/radial/` |
@@ -323,6 +341,7 @@ Run the checks:
 
 ```bash
 bash tests/test-package.sh && bash tests/test-launch.sh && bash tests/test-statusline.sh
+python3 tests/test_compact.py   # either renderer, picked by OS
 claude plugin validate . --strict
 ```
 

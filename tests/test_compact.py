@@ -1,0 +1,205 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.9"
+# ///
+"""The compact slot (share of the context used before auto-compact fires), against either renderer.
+
+Runs the bash renderer on macOS and Linux and the PowerShell one on Windows; cases run in parallel.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MARGIN = 4  # STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS
+DISABLERS = ("DISABLE_COMPACT", "DISABLE_AUTO_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+LADDER = ("resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value "
+          "ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment "
+          "seven_segment five_segment").split()
+PIN = ["model", "cwd", "context", "compact", "disk", "five_hour", "seven_day", "fable"]
+
+
+def payload(total_in=50400, out=700, pct=25, size=200000, limits=True):
+    data = {"model": {"display_name": "Claude"},
+            "context_window": {"used_percentage": pct, "total_input_tokens": total_in,
+                               "total_output_tokens": out, "context_window_size": size}}
+    if limits:
+        data["rate_limits"] = {"five_hour": {"used_percentage": 20}, "seven_day": {"used_percentage": 30}}
+    return data
+
+
+class Renderer:
+    def __init__(self, command, tmp):
+        self.command, self.tmp, self.count = command, Path(tmp), 0
+
+    def __call__(self, cfg=None, data=None, cols=400, env=None, user=None, project=None, local=None, color=False):
+        """One render in its own home, config dir and project; returns the drawn text with the disk size masked."""
+        self.count += 1
+        home = Path(tempfile.mkdtemp(dir=self.tmp))
+        config, work = home / "config", home / "work"
+        (work / ".claude").mkdir(parents=True)
+        config.mkdir()
+        for path, content in ((config / "statusline.json", cfg), (config / "settings.json", user),
+                              (work / ".claude/settings.json", project), (work / ".claude/settings.local.json", local)):
+            if content is not None:
+                path.write_text(json.dumps(content), encoding="utf-8")
+        data = dict(data or payload())
+        data["workspace"] = {"project_dir": str(work), "current_dir": str(home)}
+        full = {k: v for k, v in os.environ.items() if k not in DISABLERS and k not in ("NO_COLOR", "CLAUDE_PROFILE")}
+        full.update(HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config), XDG_CACHE_HOME=str(home / "cache"),
+                    CLAUDE_STATUSLINE_NO_LIVE_COLS="1", CLAUDE_STATUSLINE_DISABLE_REFRESH="1", COLUMNS=str(cols))
+        if not color:
+            full["NO_COLOR"] = "1"
+        full.update(env or {})
+        done = subprocess.run(self.command, input=json.dumps(data).encode(), capture_output=True, env=full, cwd=home, timeout=60)
+        assert done.returncode == 0, done.stderr.decode(errors="replace")
+        text = done.stdout.decode("utf-8").replace("\r\n", "\n").rstrip()
+        return re.sub(r"\d+(\.\d)?[GMK](?=$| free| ●)", lambda m: "N" * len(m[0]), text.replace(home.name, "H" * len(home.name)))
+
+
+def slot(line):
+    """The compact slot's text, or None."""
+    return next((s for s in line.split(" ● ") if s.startswith(("compact", "cpt"))), None)
+
+
+def cases(run):
+    only = {"segments": ["model", "compact"]}
+    bar = {"segments": ["compact"]}
+
+    def value(want, tokens, pct, **kw):
+        got = slot(run(only, payload(*tokens, pct, 1000000, False), **kw))
+        assert got and got.endswith(f"({want}%)"), f"want {want}%, got {got}"
+
+    # Live readings from Claude Code 2.1.354: (input, output), used_percentage -> 100 minus its "N% until auto-compact".
+    live = {"100k": (97, (64703, 4), 65), "120k": (96, (83430, 4), 70), "200k": (94, (157710, 4), 79),
+            "200k, output counts": (97, (157773, 3549), 79), "200k at 98": (98, (163492, 4), 82), "200k at 99": (99, (165656, 4), 83)}
+    for name, (want, tokens, pct) in live.items():
+        yield f"live {name}", lambda w=want, t=tokens, p=pct: value(w, t, p)
+    yield "live 40% override", lambda: value(90, (64710, 4), 32, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40"})
+    yield "override above the default trigger is ignored", lambda: value(97, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100"})
+    yield "invalid override is ignored", lambda: value(97, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40%"})
+    yield "past the trigger", lambda: value(100, (190000, 0), 95)
+    yield "after /compact", lambda: value(0, (0, 0), 0)
+    yield "window below the reserve", lambda: value(50, (10000, 0), 50)
+
+    def text(want, *args, **kw):
+        got = slot(run(*args, **kw))
+        assert got == want, f"want {want!r}, got {got!r}"
+
+    yield "output counts when the input rounds to 0%", lambda: text("compact [██░░░░░░░░░░] (20%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("compact [███░░░░░░░░░] (21%)", data=payload(2999, 32000, 1))
+    on, off = "compact [████░░░░░░░░] (31%)", "compact (OFF)"
+    true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
+    yield "on by default, in the default slots", lambda: text(on)
+    yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
+    for name in DISABLERS[:2]:
+        yield f"off: {name}", lambda n=name: text(off, env={n: "1"})
+        yield f"on: {name}=0", lambda n=name: text(on, env={n: "0"})
+    yield "variable beats the setting", lambda: text(off, env={"DISABLE_AUTO_COMPACT": "1"}, local=true)
+    for scope in ("user", "project", "local"):
+        yield f"off: {scope} settings", lambda s=scope: text(off, **{s: false})
+    yield "local true beats user false", lambda: text(on, local=true, user=false)
+    yield "local false beats user true", lambda: text(off, local=false, user=true)
+    yield "a file without the key is passed over", lambda: text(off, local={"model": "x"}, user=false)
+    yield "a non-boolean setting is passed over", lambda: text(off, local={"autoCompactEnabled": "yes"}, user=false)
+
+    key = "displayCompactionWhenAutoIsOff"
+    yield f"{key} true", lambda: text(off, {key: True}, user=false)
+    yield f"{key} false, off", lambda: text(None, {key: False}, user=false)
+    yield f"{key} false, on", lambda: text(on, {key: False})
+    yield f"{key} must be a boolean", lambda: text(off, {key: "no", "labels": {"compact": "custom"}}, user=false)
+
+    def nothing_left():
+        got = run({**bar, key: False}, user=false)
+        assert got == "", repr(got)
+    yield "hidden as the only slot", nothing_left
+
+    def bypass(cols):
+        kw = dict(cols=cols, user=false)
+        without = run({"segments": [s for s in PIN if s != "compact"]}, **kw)
+        got = run({"segments": PIN, key: False}, **kw)
+        assert got == without, f"\n{got}\n{without}"
+    for cols in (400, 130, 110, 95, 80, 65, 50, 35, 20):
+        yield f"hidden leaves no trace at {cols} columns", lambda c=cols: bypass(c)
+
+    def shrinks():
+        full = run(only)
+        got = run(only, cols=len(full) - 4 + MARGIN)
+        cells = re.search(r"\[([█░]+)\]", got)
+        assert cells and len(cells[1]) == 8, got
+    yield "its bar shrinks", shrinks
+
+    def colours():
+        got = run(only, color=True)
+        assert "\x1b[38;5;240mcompact\x1b[0m [\x1b[38;2;40;170;60m█" in got and "(\x1b[38;2;" in got, repr(got)
+    yield "colours", colours
+
+    def step(name, want, **kw):
+        cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
+        got = run(cfg, cols=6, **kw)
+        assert got == want, f"{name}: want {want!r}, got {got!r}"
+    yield "step compact_short", lambda: step("compact_short", "cpt (31%)")
+    yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (31%)", cfg={"labels": {"compact": "ac"}})
+    yield "step no_parens", lambda: step("no_parens", "compact 31%")
+    yield "step compact_label", lambda: step("compact_label", "(31%)")
+    yield "step compact_segment", lambda: step("compact_segment", "")
+    yield "off: step compact_short", lambda: step("compact_short", "cpt (OFF)", user=false)
+    yield "off: step compact_label drops the slot", lambda: step("compact_label", "", user=false)
+    yield "off: step no_parens", lambda: step("no_parens", "compact OFF", user=false)
+
+    def progression(user):
+        """At the exact width of the k-step line the default ladder shows k steps; one column less shows the next."""
+        def floor(k):
+            return run({"segments": PIN, "fit": {"ladder": LADDER[:k]}}, cols=6, user=user)
+        with ThreadPoolExecutor(4) as pool:
+            floors = list(pool.map(floor, range(len(LADDER) + 1)))
+        # A step with nothing to give (compact_segment once OFF has left, resets with no reset times) is walked past.
+        lines = [line for k, line in enumerate(floors) if not k or line != floors[k - 1]]
+        idle = {LADDER[k - 1] for k in range(1, len(floors)) if floors[k] == floors[k - 1]}
+        assert idle == {"resets"} | ({"compact_segment"} if user else set()), idle
+        def check(k):
+            at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user)
+            assert at == lines[k], f"width {len(lines[k])}: want {lines[k]!r}, got {at!r}"
+            if k + 1 < len(lines):
+                assert len(lines[k + 1]) < len(lines[k]), lines[k + 1]
+                below = run({"segments": PIN}, cols=len(lines[k]) + MARGIN - 1, user=user)
+                assert below == lines[k + 1], f"below {len(lines[k])}: want {lines[k + 1]!r}, got {below!r}"
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(check, range(len(lines))))
+    yield "ladder progression", lambda: progression(None)
+    yield "ladder progression, off", lambda: progression(false)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-b", "--bash", default="bash", help="bash to run the bash renderer with (default: bash)")
+    parser.add_argument("-j", "--jobs", type=int, default=6, help="cases to run at once (default: 6)")
+    parser.add_argument("-k", "--keyword", default="", help="run only the cases whose name contains this")
+    args = parser.parse_args()
+    if os.name == "nt":
+        command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/statusline-command.ps1")]
+    else:
+        command = [args.bash, str(ROOT / "scripts/statusline-command.sh")]
+    failed = 0
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(args.jobs) as pool:
+        run = Renderer(command, tmp)
+        jobs = [(name, pool.submit(case)) for name, case in cases(run) if args.keyword in name]
+        for name, job in jobs:
+            error = job.exception()
+            if error:
+                failed += 1
+                print(f"FAIL {name}: {type(error).__name__}: {error}", file=sys.stderr)
+    print(f"{len(jobs) - failed}/{len(jobs)} cases passed ({run.count} renders)")
+    return bool(failed) or not jobs
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    sys.exit(main())

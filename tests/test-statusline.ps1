@@ -30,6 +30,7 @@ function Invoke-Renderer([string[]]$argv = @(), [string]$stdin = $payload, [hash
     $psi.Environment['CLAUDE_CONFIG_DIR'] = $ConfigDir; $psi.Environment['XDG_CACHE_HOME'] = $CacheDir
     $psi.Environment['CLAUDE_STATUSLINE_DISABLE_REFRESH'] = '1'
     $psi.Environment['NO_COLOR'] = '1'; $psi.Environment.Remove('COLUMNS') | Out-Null
+    foreach ($k in 'DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE') { $psi.Environment.Remove($k) | Out-Null }
     # Pinned "now" for the reset-time countdown (B-spec payload fixtures).
     $psi.Environment['CLAUDE_STATUSLINE_NOW'] = '1794427200'
     foreach ($k in $extraEnv.Keys) { if ($null -eq $extraEnv[$k]) { $psi.Environment.Remove($k) | Out-Null } else { $psi.Environment[$k] = [string]$extraEnv[$k] } }

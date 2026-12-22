@@ -23,6 +23,7 @@ export HOME="$TMP/home"
 export CLAUDE_CONFIG_DIR="$TMP/config"
 export XDG_CACHE_HOME="$TMP/cache"
 export CLAUDE_STATUSLINE_NO_LIVE_COLS=1
+unset DISABLE_COMPACT DISABLE_AUTO_COMPACT CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
 # Pinned "now" for the reset-time countdown (B-spec payload fixtures).
 export CLAUDE_STATUSLINE_NOW=1794427200
 mkdir -p "$HOME/work" "$CLAUDE_CONFIG_DIR" "$XDG_CACHE_HOME/claude-statusline"
