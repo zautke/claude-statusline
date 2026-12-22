@@ -351,7 +351,8 @@ else {
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
 function Get-FloorDiv([long]$a, [long]$b) { return [long][math]::Floor([decimal]$a / $b) }
 if ($compactOn -and $null -ne $usedPct) {
-    $p = [long][math]::Round([double]$usedPct); $compactPct = 0
+    # A percentage that rounds to 0 says nothing about the window: use the context size.
+    $p = [long][math]::Round([double]$usedPct); $window = [long]$ctxSize
     if ($p -gt 0 -and $inTok -gt 0) {
         foreach ($step in 100000, 50000, 10000, 5000, 1000, 1) {
             $window = (Get-FloorDiv ((Get-FloorDiv ($inTok * 100) $p) + (Get-FloorDiv $step 2)) $step) * $step
@@ -359,15 +360,15 @@ if ($compactOn -and $null -ne $usedPct) {
             if ($window -le 0) { continue }
             if ((Get-FloorDiv ($inTok * 200 + $window) (2 * $window)) -eq $p) { break }
         }
-        $trigger = $window - $COMPACT_RESERVE_TOKENS - $COMPACT_MARGIN_TOKENS
-        $override = 0
-        if ($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [int]::TryParse($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, [ref]$override) -and $override -ge 1 -and $override -le 100) {
-            $trigger = [math]::Min($trigger, (Get-FloorDiv (($window - $COMPACT_RESERVE_TOKENS) * $override) 100))
-        }
-        # Round what is left, as Claude Code does, so the two always add up to 100.
-        if ($trigger -le 0) { $compactPct = [int]$p } elseif ($totalIn -ge $trigger) { $compactPct = 100 }
-        else { $compactPct = [int](100 - (Get-FloorDiv (($trigger - $totalIn) * 200 + $trigger) (2 * $trigger))) }
     }
+    $trigger = $window - $COMPACT_RESERVE_TOKENS - $COMPACT_MARGIN_TOKENS
+    $override = 0
+    if ($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [int]::TryParse($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, [ref]$override) -and $override -ge 1 -and $override -le 100) {
+        $trigger = [math]::Min($trigger, (Get-FloorDiv (($window - $COMPACT_RESERVE_TOKENS) * $override) 100))
+    }
+    # Round what is left, as Claude Code does, so the two always add up to 100.
+    if ($trigger -le 0) { $compactPct = [int]$p } elseif ($totalIn -ge $trigger) { $compactPct = 100 }
+    else { $compactPct = [int](100 - (Get-FloorDiv (($trigger - $totalIn) * 200 + $trigger) (2 * $trigger))) }
 }
 # displayCompactionWhenAutoIsOff=false: the slot leaves the list before any layout work.
 if (-not $compactOn -and $cfg -and $cfg.displayCompactionWhenAutoIsOff -eq $false) { $segList = @($segList | Where-Object { $_ -ne 'compact' }) }

@@ -92,6 +92,7 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
+    yield "output counts when the input rounds to 0%", lambda: text("compact [██░░░░░░░░░░] (20%)", data=payload(999, 32000, 0))
     yield "window capped at the context size", lambda: text("compact [███░░░░░░░░░] (21%)", data=payload(2999, 32000, 1))
     on, off = "compact [████░░░░░░░░] (31%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}

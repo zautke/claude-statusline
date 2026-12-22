@@ -257,21 +257,22 @@ fi
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
 if ((compact_on)) && [[ $used != null ]]; then
-  _p=$(printf '%.0f' "$used"); compact_pct=0
+  # A percentage that rounds to 0 says nothing about the window: use the context size.
+  _p=$(printf '%.0f' "$used") window=$ctx
   if ((_p>0&&in_tok>0)); then
     for _s in 100000 50000 10000 5000 1000 1; do
       window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((ctx>0&&window>ctx))&&window=$ctx; ((window>0))||continue
       (((in_tok*200+window)/(2*window)==_p))&&break
     done
-    trigger=$((window-COMPACT_RESERVE_TOKENS-COMPACT_MARGIN_TOKENS))
-    _o=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
-    if [[ $_o =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_o>=1&&10#$_o<=100)); then
-      _o=$(((window-COMPACT_RESERVE_TOKENS)*10#$_o/100)); ((_o<trigger))&&trigger=$_o
-    fi
-    # Round what is left, as Claude Code does, so the two always add up to 100.
-    if ((trigger<=0)); then compact_pct=$_p; elif ((total_in>=trigger)); then compact_pct=100
-    else compact_pct=$((100-((trigger-total_in)*200+trigger)/(2*trigger))); fi
   fi
+  trigger=$((window-COMPACT_RESERVE_TOKENS-COMPACT_MARGIN_TOKENS))
+  _o=${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}
+  if [[ $_o =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_o>=1&&10#$_o<=100)); then
+    _o=$(((window-COMPACT_RESERVE_TOKENS)*10#$_o/100)); ((_o<trigger))&&trigger=$_o
+  fi
+  # Round what is left, as Claude Code does, so the two always add up to 100.
+  if ((trigger<=0)); then compact_pct=$_p; elif ((total_in>=trigger)); then compact_pct=100
+  else compact_pct=$((100-((trigger-total_in)*200+trigger)/(2*trigger))); fi
 fi
 # displayCompactionWhenAutoIsOff=false: the slot leaves the list before any layout work.
 if ((!compact_on)) && [[ -n $cfg && $(jq -r '.displayCompactionWhenAutoIsOff==false' "$cfg") == true ]]; then
