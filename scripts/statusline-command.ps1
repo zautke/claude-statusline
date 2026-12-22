@@ -346,7 +346,7 @@ else {
     }
 }
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
-# itself. Windows are round numbers, so take the roundest one that yields this percentage. Compaction fires
+# itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
 function Get-FloorDiv([long]$a, [long]$b) { return [long][math]::Floor([decimal]$a / $b) }
@@ -355,6 +355,7 @@ if ($compactOn -and $null -ne $usedPct) {
     if ($p -gt 0 -and $inTok -gt 0) {
         foreach ($step in 100000, 50000, 10000, 5000, 1000, 1) {
             $window = (Get-FloorDiv ((Get-FloorDiv ($inTok * 100) $p) + (Get-FloorDiv $step 2)) $step) * $step
+            if ($ctxSize -gt 0 -and $window -gt $ctxSize) { $window = [long]$ctxSize }
             if ($window -le 0) { continue }
             if ((Get-FloorDiv ($inTok * 200 + $window) (2 * $window)) -eq $p) { break }
         }

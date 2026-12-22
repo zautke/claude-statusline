@@ -253,14 +253,14 @@ else
   done
 fi
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
-# itself. Windows are round numbers, so take the roundest one that yields this percentage. Compaction fires
+# itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
 if ((compact_on)) && [[ $used != null ]]; then
   _p=$(printf '%.0f' "$used"); compact_pct=0
   if ((_p>0&&in_tok>0)); then
     for _s in 100000 50000 10000 5000 1000 1; do
-      window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((window>0))||continue
+      window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((ctx>0&&window>ctx))&&window=$ctx; ((window>0))||continue
       (((in_tok*200+window)/(2*window)==_p))&&break
     done
     trigger=$((window-COMPACT_RESERVE_TOKENS-COMPACT_MARGIN_TOKENS))
