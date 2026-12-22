@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.9"
 # ///
-"""The compact slot (share of the context used before auto-compact fires), against either renderer.
+"""The compact slot (percentage left until auto-compact fires), against either renderer.
 
 Runs the bash renderer on macOS and Linux and the PowerShell one on Windows; cases run in parallel.
 """
@@ -76,25 +76,25 @@ def cases(run):
         got = slot(run(only, payload(*tokens, pct, 1000000, False), **kw))
         assert got and got.endswith(f"({want}%)"), f"want {want}%, got {got}"
 
-    # Live readings from Claude Code 2.1.354: (input, output), used_percentage -> 100 minus its "N% until auto-compact".
-    live = {"100k": (97, (64703, 4), 65), "120k": (96, (83430, 4), 70), "200k": (94, (157710, 4), 79),
-            "200k, output counts": (97, (157773, 3549), 79), "200k at 98": (98, (163492, 4), 82), "200k at 99": (99, (165656, 4), 83)}
+    # Live readings from Claude Code 2.1.354: (input, output), used_percentage -> its "N% until auto-compact".
+    live = {"100k": (3, (64703, 4), 65), "120k": (4, (83430, 4), 70), "200k": (6, (157710, 4), 79),
+            "200k, output counts": (3, (157773, 3549), 79), "200k at 98": (2, (163492, 4), 82), "200k at 99": (1, (165656, 4), 83)}
     for name, (want, tokens, pct) in live.items():
         yield f"live {name}", lambda w=want, t=tokens, p=pct: value(w, t, p)
-    yield "live 40% override", lambda: value(90, (64710, 4), 32, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40"})
-    yield "override above the default trigger is ignored", lambda: value(97, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100"})
-    yield "invalid override is ignored", lambda: value(97, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40%"})
-    yield "past the trigger", lambda: value(100, (190000, 0), 95)
-    yield "after /compact", lambda: value(0, (0, 0), 0)
+    yield "live 40% override", lambda: value(10, (64710, 4), 32, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40"})
+    yield "override above the default trigger is ignored", lambda: value(3, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100"})
+    yield "invalid override is ignored", lambda: value(3, (64703, 4), 65, env={"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "40%"})
+    yield "past the trigger", lambda: value(0, (190000, 0), 95)
+    yield "after /compact", lambda: value(100, (0, 0), 0)
     yield "window below the reserve", lambda: value(50, (10000, 0), 50)
 
     def text(want, *args, **kw):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("compact [██░░░░░░░░░░] (20%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("compact [███░░░░░░░░░] (21%)", data=payload(2999, 32000, 1))
-    on, off = "compact [████░░░░░░░░] (31%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("compact [██░░░░░░░░░░] (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("compact [███░░░░░░░░░] (79%)", data=payload(2999, 32000, 1))
+    on, off = "compact [████░░░░░░░░] (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
     yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
@@ -137,17 +137,23 @@ def cases(run):
 
     def colours():
         got = run(only, color=True)
-        assert "\x1b[38;5;240mcompact\x1b[0m [\x1b[38;2;40;170;60m█" in got and "(\x1b[38;2;" in got, repr(got)
+        assert "\x1b[38;5;240mcompact\x1b[0m [\x1b[38;2;40;170;60m█" in got and "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
+
+    def ends(tokens, pct, want):
+        got = run(only, payload(*tokens, pct), color=True)
+        assert want in got, f"want {want!r} in {got!r}"
+    yield "100% left is full green", lambda: ends((0, 0), 0, "\x1b[38;2;40;170;60m100%")
+    yield "0% left is full red", lambda: ends((190000, 0), 95, "\x1b[38;2;180;0;0m0%")
 
     def step(name, want, **kw):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
         got = run(cfg, cols=6, **kw)
         assert got == want, f"{name}: want {want!r}, got {got!r}"
-    yield "step compact_short", lambda: step("compact_short", "cpt (31%)")
-    yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (31%)", cfg={"labels": {"compact": "ac"}})
-    yield "step no_parens", lambda: step("no_parens", "compact 31%")
-    yield "step compact_label", lambda: step("compact_label", "(31%)")
+    yield "step compact_short", lambda: step("compact_short", "cpt (69%)")
+    yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (69%)", cfg={"labels": {"compact": "ac"}})
+    yield "step no_parens", lambda: step("no_parens", "compact 69%")
+    yield "step compact_label", lambda: step("compact_label", "(69%)")
     yield "step compact_segment", lambda: step("compact_segment", "")
     yield "off: step compact_short", lambda: step("compact_short", "cpt (OFF)", user=false)
     yield "off: step compact_label drops the slot", lambda: step("compact_label", "", user=false)

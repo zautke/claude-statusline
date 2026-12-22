@@ -7,6 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-21
+
+### Changed
+
+- The `compact` slot counts down: its number is the percentage left until auto-compact fires, the same figure as Claude Code's own indicator; the bar, ring and colour still fill and redden towards compaction (`fix/compact-percent-left`)
+  - 192 · [fc47289](https://github.com/zautke/claude-statusline/commit/fc47289b41d350307c1d5c85e93d2c9410b7b968) docs(changelog): task bullet for fix/compact-percent-left
+  - 193 · [35e6cca](https://github.com/zautke/claude-statusline/commit/35e6cca82b100899af9196bd2c49cd7e0f2a07cb) fix(statusline): compact slot counts down to auto-compact
+
 ## [3.7.0] - 2026-12-21
 
 ### Added
@@ -201,7 +209,8 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.1...HEAD
+[3.7.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...claude-statusline@3.7.1
 [3.7.0]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.4...claude-statusline@3.7.0
 [3.6.4]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.3...claude-statusline@3.6.4
 [3.6.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...claude-statusline@3.6.3

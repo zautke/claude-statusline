@@ -100,16 +100,16 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (41%) ● compact [███████████░] (89%) ● disk [███████████░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻1:20a ● 7d [███████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░░] (15%)
-195  Opus 5.6 ● …/dev/acme-api ● ctx [██░░░░] 413.6K/1M (41%) ● compact [█████░] (89%) ● disk [██████] 37.0G free ● 5h [██░░░░] (39%) ↻1:20a ● 7d [███░░░] (57%) ↻R24|12:00a ● Fable [█░░░░░] (15%)
-165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (89%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
-140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (89%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
-112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (89%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
-100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 89% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
- 88  Opus 5.6 ● …/dev/acme-api ● ctx 414K 41% ● cpt 89% ● 37G ● 5h 39% ● 7d 57% ● F 15%
- 78  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 89% ● 5h 39% ● 7d 57% ● F 15%
- 68  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 89% ● 5h 39% ● 7d 57%
- 58  Opus 5.6 ● …/dev/acme-api ● 41% ● cpt 89% ● 39% ● 57%
+235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (41%) ● compact [███████████░] (11%) ● disk [███████████░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻1:20a ● 7d [███████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░░] (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx [██░░░░] 413.6K/1M (41%) ● compact [█████░] (11%) ● disk [██████] 37.0G free ● 5h [██░░░░] (39%) ↻1:20a ● 7d [███░░░] (57%) ↻R24|12:00a ● Fable [█░░░░░] (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (11%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
+100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 11% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
+ 88  Opus 5.6 ● …/dev/acme-api ● ctx 414K 41% ● cpt 11% ● 37G ● 5h 39% ● 7d 57% ● F 15%
+ 78  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 11% ● 5h 39% ● 7d 57% ● F 15%
+ 68  Opus 5.6 ● …/dev/acme-api ● ctx 41% ● cpt 11% ● 5h 39% ● 7d 57%
+ 58  Opus 5.6 ● …/dev/acme-api ● 41% ● cpt 11% ● 39% ● 57%
  48  Opus 5.6 ● …/dev/acme-api ● 41% ● 39% ● 57%
  40  Opus 5.6 ● …/dev/acme-api ● 41%
 ```
@@ -118,7 +118,7 @@ With `"fit": {"rows": 2}`, bars survive in a 112-column pane:
 
 ```text
 Opus 5.6 ● …/dev/acme-api ● ctx [██░░░] ● cpt [████░] ● [█████]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
-         ●                ● 414K/1M 41% ● 89%         ● 37.0G free ● 39%        ● 57%        ● 15%
+         ●                ● 414K/1M 41% ● 11%         ● 37.0G free ● 39%        ● 57%        ● 15%
 ```
 
 Fitting does not stop at a few fixed breakpoints. The line is measured again after every step, down to the cell, so it fills the space it has.
@@ -131,7 +131,7 @@ Fitting does not stop at a few fixed breakpoints. The line is measured again aft
 | `profile` | Profile name, from `CLAUDE_PROFILE` or a `~/.claude-<name>` config directory | Environment |
 | `cwd` | Working directory, shortened to `…/parent/dir` past 30 characters | Environment |
 | `context` | Context bar, tokens used and window size, percentage. Counts the same tokens Claude Code shows above the prompt: input, cache reads and writes, and the last response's output | Claude Code stdin |
-| `compact` | How much of the context is used before auto-compact fires: 100% is the moment it does. `(OFF)` when auto-compact is off. See [Auto-compact](#auto-compact) | Claude Code stdin and settings |
+| `compact` | Percentage left until auto-compact fires; the bar fills and reddens as it nears. `(OFF)` when auto-compact is off. See [Auto-compact](#auto-compact) | Claude Code stdin and settings |
 | `disk` | Root volume bar and free space | `df` |
 | `tmp` | `/tmp` bar and free space, shown only when `/tmp` is a tmpfs | `df` |
 | `five_hour` | 5-hour usage bar, percentage, reset time | `rate_limits.five_hour` |
@@ -217,7 +217,7 @@ The file is validated on every render. If it is invalid, the renderer uses the d
 
 ## Auto-compact
 
-The `ctx` segment measures the model's full context window. The `compact` segment measures the distance to auto-compact: it reaches 100% as compaction fires, and together with Claude Code's own `N% until auto-compact` it adds up to 100.
+The `ctx` segment measures the model's full context window. The `compact` segment counts down to auto-compact: its number is the percentage left, the same as Claude Code's own `N% until auto-compact`, and reaches 0% as compaction fires. Its bar and colour show the other side: they fill and redden as compaction nears.
 
 Claude Code sends status lines a whole percentage of the auto-compact window, not the window itself. The renderer recovers the window from that percentage and measures against the point where compaction fires, 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
 

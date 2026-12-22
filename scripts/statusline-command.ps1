@@ -231,8 +231,9 @@ function Get-CellColor([int]$pos) {
 }
 
 # The number always carries the heat colour of its bar tip, bar shown or not.
-function Format-PctText([int]$p) {
-    return "$(Get-CellColor $p)${p}%${R}"
+# $shown, when given, is the number to print in the colour of $p.
+function Format-PctText([int]$p, [int]$shown = $p) {
+    return "$(Get-CellColor $p)${shown}%${R}"
 }
 
 function Format-Bytes([long]$b) {
@@ -331,7 +332,8 @@ if ($null -ne $usedPct -and $ctxSize -gt 0) {
     $ctxUsed1 = Format-Tokens $totalIn 1; $ctxUsed0 = Format-Tokens $totalIn 0
     $ctxTotal1 = Format-Tokens $ctxSize 1; $ctxTotal0 = Format-Tokens $ctxSize 0
 }
-# ---- compact slot: share of the context used before auto-compact fires (100 = it fires) ----
+# ---- compact slot: percentage left until auto-compact fires. $compactPct is the share used: it drives the bar and the
+# colour, which fill and redden towards compaction; the number printed is 100 minus it, as Claude Code counts. ----
 # Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
 # autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
 $compactOn = $true; $compactPct = $null
@@ -454,7 +456,7 @@ function Build {
                 if ($F['compact_segment'] -or ($F['compact_label'] -and -not $compactOn)) { continue }
                 if (-not $F['compact_label']) { $top = "${C_LABEL}$($F['compact_short'] -and $L['compact'].Length -gt 3 ? 'cpt' : $L['compact'])${R}" }
                 if (-not $compactOn) { $bot = Get-Paren "${C_VAL}OFF${R}" }
-                elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar $compactPct $Wd['compact']); $bot = Get-Paren (Format-PctText $compactPct) }
+                elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar $compactPct $Wd['compact']); $bot = Get-Paren (Format-PctText $compactPct (100 - $compactPct)) }
                 else { $top = Add-Bar $top (Get-FitBar 0 $Wd['compact']) }
             }
             { $_ -in 'disk', 'tmp' } {
