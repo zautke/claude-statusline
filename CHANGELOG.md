@@ -16,6 +16,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 184 · [30be205](https://github.com/zautke/claude-statusline/commit/30be2050356d786d728f0b161edc558f7f37deb1) feat(statusline): compact slot shows usage up to auto-compact
   - 185 · [6b5b3d7](https://github.com/zautke/claude-statusline/commit/6b5b3d71bee57c99298ff279731a6c4f2eb98321) docs(statusline): document the compact slot and run its tests in CI
   - 187 · [5678312](https://github.com/zautke/claude-statusline/commit/5678312b8c7b0dfff63e361eb2150e365c8cde9a) fix(statusline): cap the inferred compact window at the context size
+  - 189 · [6b5a5e8](https://github.com/zautke/claude-statusline/commit/6b5a5e8b389089031ffdda56d4805b58ba361502) fix(statusline): count output tokens when the input rounds to 0%
 
 ## [3.6.4] - 2026-12-21
 
