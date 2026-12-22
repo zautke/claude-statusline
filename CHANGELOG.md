@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Added
+
+- `compact` slot: how much of the context is used before auto-compact fires, `(OFF)` when auto-compact is off, hidden when off with `displayCompactionWhenAutoIsOff: false`; exclusion ladder steps `compact_short` (`cpt`), `compact_label`, `compact_segment` (`feat/compact-slot`)
+
 ## [3.6.4] - 2026-12-21
 
 ### Fixed
