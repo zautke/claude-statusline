@@ -39,7 +39,7 @@ valid_config() {
     ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 5 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
     ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and
     ((.resets|if .==null then true else . end)|type=="boolean") and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
-    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
+    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_no_count","compact_word","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
     ((.fable.refresh_seconds//600)>=60) and ((.fable.max_stale_seconds//86400)>=60)
   ' "$config_file" >/dev/null 2>&1
 }
@@ -236,7 +236,7 @@ if [[ -r $cache_file ]]; then at=$(jq -r '.fetched_at//0' "$cache_file" 2>/dev/n
 # ---- values and labels, computed once (the fit loop below must not fork) ----
 segments=$default_segments; [[ -n $cfg ]]&&segments=$(jq -c '.segments//$d' --argjson d "$default_segments" "$cfg")
 seg_list=(); while IFS= read -r s; do seg_list+=("$s"); done < <(jq -r '.[]'<<<"$segments")
-L_ctx=$(get_label context ctx) L_compact=$(get_label compact compact) L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
+L_ctx=$(get_label context ctx) L_compact=$(get_label compact '') L_disk=$(get_label disk disk) L_tmp=$(get_label tmp /tmp) L_five=$(get_label five_hour 5h) L_seven=$(get_label seven_day 7d) L_fable=$(get_label fable Fable)
 W_ctx=$(get_width context 12) W_compact=$(get_width compact 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 15) W_five=$(get_width five_hour 12) W_seven=$(get_width seven_day 12) W_fable=$(get_width fable 12)
 profile=${CLAUDE_PROFILE:-}; if [[ -z $profile && -n ${CLAUDE_CONFIG_DIR:-} ]]; then _b=${CLAUDE_CONFIG_DIR##*/}; [[ $_b == .claude-* ]]&&profile=${_b#.claude-}; fi
 cwd=${PWD/#$HOME/\~}; ((${#cwd}>30))&&cwd="…/$(basename "$(dirname "$PWD")")/$(basename "$PWD")"
@@ -259,13 +259,20 @@ else
     [[ -n $_v ]]&&{ [[ $_v == false ]]&&compact_on=0; break; }
   done
 fi
+# The plugin's mod knows the token count where compaction fires (autoCompactThreshold) and leaves it in the cache, one
+# file per session. Without it (an older Claude Code, a session just started) the count is worked out below.
+trigger=0 session_id=$(jq -r '.session_id//empty' <<<"$input")
+if ((compact_on)) && [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY && -r $cache_dir/compact/$session_id ]]; then
+  read -r _t <"$cache_dir/compact/$session_id"; [[ $_t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]]&&trigger=$((10#$_t))
+fi
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
 # itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
-if ((compact_on)) && [[ $used != null ]]; then
+_p=0; [[ $used == null ]]||_p=$(printf '%.0f' "$used")
+if ((compact_on&&trigger==0)) && [[ $used != null ]]; then
   # A percentage that rounds to 0 says nothing about the window: use the context size.
-  _p=$(printf '%.0f' "$used") window=$ctx
+  window=$ctx
   if ((_p>0&&in_tok>0)); then
     for _s in 100000 50000 10000 5000 1000 1; do
       window=$(((in_tok*100/_p+_s/2)/_s*_s)); ((ctx>0&&window>ctx))&&window=$ctx; ((window>0))||continue
@@ -277,6 +284,8 @@ if ((compact_on)) && [[ $used != null ]]; then
   if [[ $_o =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] && ((10#$_o>=1&&10#$_o<=100)); then
     _o=$(((window-COMPACT_RESERVE_TOKENS)*10#$_o/100)); ((_o<trigger))&&trigger=$_o
   fi
+fi
+if ((compact_on)) && [[ $used != null ]]; then
   # Round what is left, as Claude Code does, so the two always add up to 100.
   if ((trigger<=0)); then compact_pct=$_p; elif ((total_in>=trigger)); then compact_pct=100
   else compact_pct=$((100-((trigger-total_in)*200+trigger)/(2*trigger))); fi
@@ -312,7 +321,7 @@ reset_tail() { TAIL=; [[ $resets_mode != off && -n $1 ]]&&TAIL=" $value_color$1$
 reset_tail "$five_reset"; five_tail=$TAIL; reset_tail "$seven_reset"; seven_tail=$TAIL
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-default_ladder='resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
+default_ladder='compact_int compact_no_count compact_word resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
 ladder=$default_ladder; [[ -n $cfg ]]&&ladder=$(jq -r --arg d "$default_ladder" '(.fit.ladder // ($d|split(" ")))|join(" ")' "$cfg")
 fit_rows=$(get_cfg '.fit.rows' '1')
 # Ladder flags live in one space-delimited string (Bash 3.2 has no associative arrays): F=" a b ".
@@ -344,7 +353,16 @@ build() {
         # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
         [[ $F != *" compact_segment "* ]]||continue
         if [[ $F == *" compact_label "* ]]; then ((compact_on))||continue
-        elif [[ $F == *" compact_short "* && ${#L_compact} -gt 3 ]]; then top="${label_color}cpt$reset"; else top="$label_color$L_compact$reset"; fi
+        else
+          # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
+          if [[ -n $L_compact ]]; then L=$L_compact
+          elif ((!compact_on)) || [[ $F == *" compact_word "* ]]; then L=compact
+          elif ((trigger<=0)) || [[ $F == *" compact_no_count "* ]]; then L='before compact'
+          elif [[ $F == *" compact_int "* ]]; then L="before compact @ $(((trigger+500)/1000))K"
+          else L="before compact @ $(((trigger+50)/1000)).$(((trigger+50)%1000/100))K"; fi
+          [[ $F == *" compact_short "* && ${#L} -gt 3 ]]&&L=cpt
+          top="$label_color$L$reset"
+        fi
         if ((!compact_on)); then paren "${value_color}OFF$reset"; bot=$P
         elif [[ -n $compact_pct ]]; then bar $((100-compact_pct)) "$W_compact" "$compact_pct"; top+=${BAR:+${top:+ }$BAR}; pct_paren "$compact_pct" "" $((100-compact_pct)); bot=$P
         else bar 0 "$W_compact"; top+=${BAR:+${top:+ }$BAR}; fi ;;

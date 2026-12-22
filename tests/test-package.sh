@@ -128,9 +128,9 @@ if err=$(bash "$plugin/scripts/install.sh" --config-dir "$profile" 2>&1 >/dev/nu
 [[ $err == 'Refusing to replace unrelated statusLine command: echo mine' ]] || fail "negative: wrong message: $err"
 [[ $(cksum <"$profile/settings.json") == "$before" ]] || fail 'negative: settings changed on refusal'
 
-# Example config: opts into reset times, puts the `resets` ladder step first, and the bash renderer accepts it whole.
+# Example config: opts into reset times, has the `resets` ladder step, and the bash renderer accepts it whole.
 # Validation is all-or-nothing (a rejected file silently falls back to defaults), so a distinctive label proves it was used.
-jq -e '.resets==true and .resets_format=="clock" and .fit.ladder[0]=="resets"' "$plugin/statusline.example.json" >/dev/null || fail 'example config lacks resets / resets_format / ladder step'
+jq -e '.resets==true and .resets_format=="clock" and (.fit.ladder|index("resets")!=null)' "$plugin/statusline.example.json" >/dev/null || fail 'example config lacks resets / resets_format / ladder step'
 ex=$temp/example-profile; mkdir -p "$ex" "$temp/cache"
 jq '.labels.five_hour="ZZ"' "$plugin/statusline.example.json" >"$ex/statusline.json"
 payload='{"model":{"display_name":"Claude"},"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1794435180},"seven_day":{"used_percentage":30,"resets_at":1794794400}}}'

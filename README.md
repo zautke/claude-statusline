@@ -30,6 +30,7 @@ It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a u
 - [Auto-compact](#auto-compact)
 - [Reset times](#reset-times)
 - [Usage guard](#usage-guard)
+- [Compact guard](#compact-guard)
 - [Fable usage](#fable-usage)
 - [Built-in manual](#built-in-manual)
 - [Uninstall](#uninstall)
@@ -72,26 +73,29 @@ After the bars are gone, these steps are applied one at a time, in this order. E
 
 | # | Step | What it removes |
 |---|---|---|
-| 1 | `resets` | Reset times on the 5h and 7d slots |
-| 2 | `disk_label` | The `disk` label |
-| 3 | `compact_short` | Shortens the `compact` label to `cpt` |
-| 4 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
-| 5 | `no_parens` | Parentheses around percentages |
-| 6 | `disk_int` | Decimals in free disk space (`47.9G` becomes `48G`) |
-| 7 | `ctx_no_total` | The context window size (`/1M`) |
-| 8 | `no_free` | The word `free` |
-| 9 | `fable_short` | Shortens the Fable label to its first letter (`F`) |
-| 10 | `disk_value` | The free disk space value |
-| 11 | `ctx_no_used` | The context token count |
-| 12 | `fable_label` | The Fable label |
-| 13 | `fable_segment` | The whole Fable segment |
-| 14 | `seven_label` | The `7d` label |
-| 15 | `five_label` | The `5h` label |
-| 16 | `ctx_label` | The `ctx` label |
-| 17 | `compact_label` | The `compact` label; when the slot reads `(OFF)`, the whole slot |
-| 18 | `compact_segment` | The whole compact segment |
-| 19 | `seven_segment` | The whole 7d segment |
-| 20 | `five_segment` | The whole 5h segment |
+| 1 | `compact_int` | The decimal in the `compact` label (`before compact @ 367.0K` becomes `@ 367K`) |
+| 2 | `compact_no_count` | The token count in the `compact` label (`before compact`) |
+| 3 | `compact_word` | The word `before` (`compact`) |
+| 4 | `resets` | Reset times on the 5h and 7d slots |
+| 5 | `disk_label` | The `disk` label |
+| 6 | `compact_short` | Shortens the `compact` label to `cpt` |
+| 7 | `ctx_int` | Decimals in the context count (`413.6K` becomes `414K`) |
+| 8 | `no_parens` | Parentheses around percentages |
+| 9 | `disk_int` | Decimals in free disk space (`47.9G` becomes `48G`) |
+| 10 | `ctx_no_total` | The context window size (`/1M`) |
+| 11 | `no_free` | The word `free` |
+| 12 | `fable_short` | Shortens the Fable label to its first letter (`F`) |
+| 13 | `disk_value` | The free disk space value |
+| 14 | `ctx_no_used` | The context token count |
+| 15 | `fable_label` | The Fable label |
+| 16 | `fable_segment` | The whole Fable segment |
+| 17 | `seven_label` | The `7d` label |
+| 18 | `five_label` | The `5h` label |
+| 19 | `ctx_label` | The `ctx` label |
+| 20 | `compact_label` | The `compact` label; when the slot reads `(OFF)`, the whole slot |
+| 21 | `compact_segment` | The whole compact segment |
+| 22 | `seven_segment` | The whole 7d segment |
+| 23 | `five_segment` | The whole 5h segment |
 
 The order is configurable through `fit.ladder`. Leave out a step and the renderer never takes it.
 
@@ -100,9 +104,9 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░░] 413.6K/1M (41%) ● compact [█░░░░░░░░░░░] (11%) ● disk [███████████░] 37.0G free ● 5h [█████░░░░░░░] (39%) ↻1:20a ● 7d [███████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░░] (15%)
-195  Opus 5.6 ● …/dev/acme-api ● ctx [██░░░░] 413.6K/1M (41%) ● compact [█░░░░░] (11%) ● disk [██████] 37.0G free ● 5h [██░░░░] (39%) ↻1:20a ● 7d [███░░░] (57%) ↻R24|12:00a ● Fable [█░░░░░] (15%)
-165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+235  Opus 5.6 ● …/dev/acme-api ● ctx [████░░░░░░] 413.6K/1M (41%) ● before compact @ 467.0K [█░░░░░░░░░] (11%) ● disk [█████████░] 37.0G free ● 5h [████░░░░░░] (39%) ↻1:20a ● 7d [██████░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░] (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● before compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● before compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
 140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
 112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (11%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
 100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 11% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
@@ -117,7 +121,7 @@ This is the actual renderer output for one session at shrinking terminal widths.
 With `"fit": {"rows": 2}`, bars survive in a 112-column pane:
 
 ```text
-Opus 5.6 ● …/dev/acme-api ● ctx [██░░░] ● cpt [████░] ● [█████]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
+Opus 5.6 ● …/dev/acme-api ● ctx [██░░░] ● cpt [█░░░░] ● [█████]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
          ●                ● 414K/1M 41% ● 11%         ● 37.0G free ● 39%        ● 57%        ● 15%
 ```
 
@@ -198,7 +202,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | Key | Default | Meaning |
 |---|---|---|
 | `segments` | all ten | Which segments to show, in order. Each name at most once |
-| `labels` | `ctx`, `compact`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment |
+| `labels` | `ctx`, `before compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
 | `resets` | `true` | Show reset times on the 5h and 7d slots |
@@ -212,6 +216,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `fable.refresh_seconds` | `600` | How often to refresh in the background (at least 60) |
 | `fable.max_stale_seconds` | `86400` | After this many seconds without a successful refresh, show `n/a` (at least 60) |
 | `usage_guard` | pause at 85% | See [Usage guard](#usage-guard) |
+| `compact_guard` | pause at 7% left | See [Compact guard](#compact-guard) |
 
 The file is validated on every render. If it is invalid, the renderer uses the defaults rather than drawing a broken line.
 
@@ -219,11 +224,11 @@ The file is validated on every render. If it is invalid, the renderer uses the d
 
 The `ctx` segment measures the model's full context window. The `compact` segment counts down to auto-compact: its number is the percentage left, the same as Claude Code's own `N% until auto-compact`, and reaches 0% as compaction fires. Its bar or ring drains with the number: full and green at 100%, then the used part turns grey, clockwise from the top of the ring or from the right end of the bar, while the remaining part shrinks and changes from green to red.
 
-Claude Code sends status lines a whole percentage of the auto-compact window, not the window itself. The renderer recovers the window from that percentage and measures against the point where compaction fires, 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
+The label names the token count where compaction fires, for example `before compact @ 367.0K`, and narrows in five steps down to `cpt`. The count is Claude Code's own, which the plugin's mod passes to the status line. Until it has (or on Claude Code older than 2.1.345) the renderer works it out: it recovers the auto-compact window from the whole percentage Claude Code sends, and takes the point 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
 
 The segment reads `(OFF)` when `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT` is set, or when `autoCompactEnabled` is `false` in the project's `.claude/settings.local.json`, its `.claude/settings.json` or your user settings; the first file that has the key decides. The `/config` toggle writes to your user settings. Managed settings and `--settings` are not read.
 
-If your `statusline.json` has its own `segments` or `fit.ladder`, add `compact` and its ladder steps to them.
+If your `statusline.json` has its own `segments` or `fit.ladder`, add `compact` and its ladder steps to them; without `compact_int`, `compact_no_count` and `compact_word` the label stays long.
 
 ## Reset times
 
@@ -287,6 +292,28 @@ The pause rule that fired, and any rule below it, stays quiet until the 5-hour w
 | `resume_words` | `["resume", "continue", "override"]` | Fallback words, used only when the model gives no verdict |
 
 Without a `usage_guard` key, the guard is on with one rule: pause at 85%. If the key cannot be read, the guard uses that default; it never turns itself off.
+
+## Compact guard
+
+Auto-compact replaces the conversation with a summary, often in the middle of a task. The compact guard acts just before that. Its rules look at the percentage left until auto-compact, the number in the `compact` segment. By default it pauses at 7%.
+
+```json
+"compact_guard": {"enabled": true, "rules": [
+  {"at": 20, "action": "directive", "message": "Write the handoff before going on."},
+  {"at": 10, "action": "script", "run": ["uv", "run", "~/bin/save_session.py"]},
+  {"at": 7, "action": "pause"}]}
+```
+
+| Action | What happens |
+|---|---|
+| `pause` | The usage guard's freeze: every tool call in every agent is refused, each agent is told to report and stop, and only a clear go-ahead resumes. `/compact`, `/clear` and `/autocompact` still run, and the freeze ends once there is room again |
+| `directive` | `message` reaches the main agent after its next tool call, or with your next prompt. Work goes on |
+| `script` | `run` (a program path, or a list with its arguments; no shell) starts with JSON on standard input: `event`, `at`, `percent_left`, `tokens`, `threshold`, `session_id`. Work goes on, and a failure is shown |
+
+- Each rule fires once, and again after the context had room in between.
+- One large tool result can jump past the pause rule straight to auto-compact. That compaction is then skipped and work freezes instead; after your go-ahead it runs.
+- `resume_model`, `resume_confidence` and `resume_words` are read from `usage_guard`. `"enabled": false` turns the guard off. If the key cannot be read, the default applies.
+- It watches the main conversation, not the subagents' own contexts, and does nothing while auto-compact is off. A resumed session is watched from its first response. It needs Claude Code 2.1.345 or later.
 
 ## Fable usage
 

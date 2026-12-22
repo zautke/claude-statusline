@@ -12,6 +12,9 @@ $NONCE_SUFFIX_SPACE_HASH_BSL_COLS_EQUALS_DIGITS_AT_END = ' # bsl-cols=[0-9]+$'
 # Count argument such as --recent 10.
 $NON_NEGATIVE_INTEGER_DIGITS_ONLY = '^[0-9]+$'
 
+# A Claude Code session id, used as a file name in the cache.
+$SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY = '^[A-Za-z0-9_-]+$'
+
 # A statusLine.command this plugin owns: one of its renderer, dispatcher or launcher scripts, under the
 # current name or the legacy braisenly-statusline name (so old installs migrate).
 $OWNED_COMMAND_CLAUDE_OR_LEGACY_BRAISENLY_STATUSLINE_SCRIPTS_DISPATCHER_COMMAND_OR_LAUNCH = '(claude|braisenly)-statusline[\\/]scripts[\\/]statusline-(dispatcher|command|launch)\.(sh|ps1)'
