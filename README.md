@@ -105,10 +105,10 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-235  Opus 5.6 ● …/dev/acme-api ● ctx ████▉░░░░░░░ 413.6K/1M (41%) ● compact @ 467.0K █▍░░░░░░░░░░ (11%) ● disk ███████████░ 37.0G free ● 5h ████▋░░░░░░░ (39%) ↻1:20a ● 7d ██████▉░░░░░ (57%) ↻R24|12:00a ● Fable █▊░░░░░░░░░░ (15%)
-195  Opus 5.6 ● …/dev/acme-api ● ctx ██▌░░░ 413.6K/1M (41%) ● compact @ 467.0K ▋░░░░░ (11%) ● disk █████▌ 37.0G free ● 5h ██▍░░░ (39%) ↻1:20a ● 7d ███▍░░ (57%) ↻R24|12:00a ● Fable ▉░░░░░ (15%)
-165  Opus 5.6 ● …/dev/acme-api ● ctx █▎░ 413.6K/1M (41%) ● compact ▍░░ (11%) ● disk ██▊ 37.0G free ● 5h █▏░ (39%) ↻1:20a ● 7d █▊░ (57%) ↻R24|12:00a ● Fable ▌░░ (15%)
-140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+235  Opus 5.6 ● …/dev/acme-api ● ctx ████▉░░░░░░░ 413.6K/1M (41%) ● compact @ 467.0K █▍░░░░░░░░░░ (11%) ● disk ███████████░ 37.0G free ● 5h ████▋░░░░░░░ (39%) 1:20a ● 7d ██████▉░░░░░ (57%) R24|12:00a ● Fable █▊░░░░░░░░░░ (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx ██▌░░░ 413.6K/1M (41%) ● compact @ 467.0K ▋░░░░░ (11%) ● disk █████▌ 37.0G free ● 5h ██▍░░░ (39%) 1:20a ● 7d ███▍░░ (57%) R24|12:00a ● Fable ▉░░░░░ (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx █▎░ 413.6K/1M (41%) ● compact ▍░░ (11%) ● disk ██▊ 37.0G free ● 5h █▏░ (39%) 1:20a ● 7d █▊░ (57%) R24|12:00a ● Fable ▌░░ (15%)
+140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) 1:20a ● 7d (57%) R24|12:00a ● Fable (15%)
 112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (11%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
 100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 11% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
  88  Opus 5.6 ● …/dev/acme-api ● ctx 414K 41% ● cpt 11% ● 37G ● 5h 39% ● 7d 57% ● F 15%
@@ -206,8 +206,8 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `labels` | `ctx`, `compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
-| `resets` | `true` | Show reset times on the 5h and 7d slots |
-| `resets_format` | `"clock"` | `"clock"` (`↻10:40p`, `↻F20\|2:00p`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
+| `resets` | `true` | Show reset times on the 5h and 7d slots; per slot: `{"five_hour": true, "seven_day": false}` |
+| `resets_format` | `"clock"` | `"clock"` (`10:40p`, `F20\|2:00p`) or `"countdown"` (`2h13m`, `4d6h`) |
 | `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |
 | `fit.rows` | `1` | `2` allows the two-row layout |
 | `fit.reserve` | `0` | Cells to leave free at the right edge, 0–200 |
@@ -236,21 +236,21 @@ If your `statusline.json` has its own `segments` or `fit.ladder`, add `compact` 
 Each 5h and 7d slot shows when its window resets. The clock values below are in UTC; on your machine they are in local time.
 
 ```text
-5h ██▍░░░░░░░░░ (20%) ↻10:13p ● 7d ███▋░░░░░░░░ (30%) ↻M16|2:00a     clock (default)
-5h ██▍░░░░░░░░░ (20%) ↻2h13m ● 7d ███▋░░░░░░░░ (30%) ↻4d6h          countdown
+5h ██▍░░░░░░░░░ (20%) 10:13p ● 7d ███▋░░░░░░░░ (30%) M16|2:00a     clock (default)
+5h ██▍░░░░░░░░░ (20%) 2h13m ● 7d ███▋░░░░░░░░ (30%) 4d6h          countdown
 ```
 
-- **clock**: 5h as 12-hour local time, `↻10:13p` (hour without a leading zero, then `a` or `p`; midnight is `12:00a`, noon `12:00p`). 7d as day code, day of month and time, for example `↻F20|2:00p`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
-- **countdown**: `↻2h13m`, `↻42m`, `↻4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
+- **clock**: 5h as 12-hour local time, `10:13p` (hour without a leading zero, then `a` or `p`; midnight is `12:00a`, noon `12:00p`). 7d as day code, day of month and time, for example `F20|2:00p`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
+- **countdown**: `2h13m`, `42m`, `4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
 
-There are four ways to toggle. All of them change only `resets` and `resets_format`:
+The two slots are independent: `"resets": {"five_hour": true, "seven_day": false}` shows only the 5h time, and `true` or `false` sets both. There are four ways to toggle. All of them change only `resets` and `resets_format`:
 
 | How | Does | Needs |
 |---|---|---|
-| `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
-| `ctrl+x r` | Same as `/statusline-resets toggle` | Claude Code 2.1.345 or later |
-| Click `5h N%` or `7d N%` in the band above the prompt | Turns the times on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns the times on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
+| `/statusline-resets [5h\|7d] [toggle\|on\|off]`, or `clock`, `countdown`, `status` | One slot, or both without `5h`/`7d`. Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
+| `ctrl+x r` | Same as `/statusline-resets toggle`: hides both if either shows, else shows both | Claude Code 2.1.345 or later |
+| Click `5h N%` or `7d N%` in the band above the prompt | Turns that slot's time on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
+| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns that slot's time on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
 
 The click handler the installer registers depends on the OS:
 
@@ -261,7 +261,7 @@ The click handler the installer registers depends on the OS:
 
 Before a `claude-statusline://` URL reaches the handler, the whole URL is checked against the expected pattern. It is then passed as a quoted argument and never inserted into a shell command.
 
-On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` or `--format clock|countdown`.
+On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` (`--slot 5h|7d` for one slot) or `--format clock|countdown`.
 
 ## Usage guard
 

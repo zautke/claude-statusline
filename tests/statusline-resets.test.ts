@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
+const USAGE = 'Usage: /statusline-resets [5h|7d] [toggle|on|off], or [clock|countdown|status]'
 type Result = { exitCode: number; stdout: string; stderr: string }
 
 // Registers every stub the mod can reach. `answer(argv)` decides each process.run reply:
@@ -40,7 +40,7 @@ test('session.start registers the exact command spec', async ($, on) => {
   expect(resetsRegs(s.regs).length).toBe(1)
   expect(resetsRegs(s.regs)[0]).toMatchObject({
     name: 'statusline-resets',
-    argumentHint: '[toggle|on|off|clock|countdown|status]',
+    argumentHint: '[5h|7d] [toggle|on|off|clock|countdown|status]',
     immediate: true,
   })
   expect(typeof resetsRegs(s.regs)[0].description).toBe('string')

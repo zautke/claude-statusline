@@ -43,9 +43,10 @@ test('a press toggles the reset times through the twin script', async ($, on) =>
   expect(runs.length).toBe(1)
   expect(runs[0][0]).toBe('bash')
   expect(runs[0][1]).toMatch(/\/scripts\/resets-toggle\.sh$/)
-  expect(runs[0].slice(2)).toEqual(['--set', 'toggle'])
+  expect(runs[0].slice(2)).toEqual(['--set', 'toggle', '--slot', '5h'])
   await ui.press({ key: 'bsl-7d' })
   expect(runs.length).toBe(2)
+  expect(runs[1].slice(2)).toEqual(['--set', 'toggle', '--slot', '7d'])
   await ui.unmount()
 })
 
@@ -55,7 +56,7 @@ test('on Windows the press runs the pwsh twin', async ($, on) => {
   await ui.press({ key: 'bsl-7d' })
   expect(runs[0].slice(0, 4)).toEqual(['pwsh', '-NoProfile', '-NonInteractive', '-File'])
   expect(runs[0][4]).toMatch(/\/scripts\/resets-toggle\.ps1$/)
-  expect(runs[0].slice(5)).toEqual(['--set', 'toggle'])
+  expect(runs[0].slice(5)).toEqual(['--set', 'toggle', '--slot', '7d'])
   await ui.unmount()
 })
 

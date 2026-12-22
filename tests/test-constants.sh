@@ -18,7 +18,6 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 # Values.
-[[ $RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW == '↻' ]] || fail 'reset glyph'
 [[ ${#WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[@]} -eq 7 && ${WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[*]} == 'Su M T W R F Sa' ]] || fail 'day codes'
 [[ $RESETS_COUNTDOWN_STATUS_LINE_REFRESH_INTERVAL_SECONDS == 60 ]] || fail 'refresh interval'
 [[ $RESETS_TOGGLE_DEFAULT_KEY_CHORD_CTRL_X_THEN_R == 'ctrl+x r' ]] || fail 'default chord'

@@ -11,7 +11,7 @@ import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, 
   INTENT_SCHEMA, INTENT_SYSTEM, intentPrompt, readIntent } from './usage-guard.js'
 import { loadConfig as loadCompact, DEFAULTS as COMPACT_DEFAULTS, PASSING_COMMANDS, reading, ledger } from './compact-guard.js'
 
-const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
+const USAGE = 'Usage: /statusline-resets [5h|7d] [toggle|on|off], or [clock|countdown|status]'
 const FLAGS = new Map([
   ['', ['--set', 'toggle']],
   ['toggle', ['--set', 'toggle']],
@@ -21,6 +21,15 @@ const FLAGS = new Map([
   ['countdown', ['--format', 'countdown']],
   ['status', ['--get']],
 ])
+
+// "[5h|7d] [action]" as toggle-script flags; undefined when it is not one. Only on, off and toggle take a slot.
+function resetsFlags(args) {
+  const words = (args || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const slot = ['5h', '7d'].includes(words[0]) ? words.shift() : ''
+  const flags = FLAGS.get(words.join(' '))
+  if (!slot || !flags) return flags
+  return flags[0] === '--set' ? [...flags, '--slot', slot] : undefined
+}
 
 const BAND_SLOTS = [['five_hour', '5h'], ['seven_day', '7d']]
 
@@ -208,7 +217,7 @@ export function register(on) {
       await $.command.register({
         name: 'statusline-resets',
         description: 'Toggle the 5h/7d reset times on the status line',
-        argumentHint: '[toggle|on|off|clock|countdown|status]',
+        argumentHint: '[5h|7d] [toggle|on|off|clock|countdown|status]',
         immediate: true,
       })
     } catch {}
@@ -247,7 +256,7 @@ export function register(on) {
   })
 
   on('command.run', { command: 'statusline-resets' }, async ($, e) => {
-    const flags = FLAGS.get((e.args || '').trim().toLowerCase())
+    const flags = resetsFlags(e.args)
     if (!flags) return { text: USAGE }
     try {
       const r = await runToggle($, flags)
@@ -262,7 +271,7 @@ export function register(on) {
     ({ text: helpPage(e.args, e.presentation?.columns, await terminalRows($)), isTextDisplayOnly: true }))
 
   // The band above the prompt: one button per usage window, labelled as its status line slot ("5h 17%"), that toggles
-  // the reset times as /statusline-resets does. A status-line link opens only on Ctrl/Cmd+click; a band Button takes
+  // that slot's reset time. A status-line link opens only on Ctrl/Cmd+click; a band Button takes
   // a plain click in the fullscreen terminal (Enter once focused, elsewhere).
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
@@ -270,12 +279,12 @@ export function register(on) {
     const shown = BAND_SLOTS.map(([kind, label]) => [label, (rateLimits || []).find((w) => w.kind === kind)]).filter(([, w]) => w)
     if (!shown.length) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const press = () => runToggle($, ['--set', 'toggle'])
+    const press = (slot) => () => runToggle($, ['--set', 'toggle', '--slot', slot])
       .then((r) => $.ui.toast(r.exitCode === 0 ? r.stdout.trim() : r.stderr.trim() || `claude-statusline: toggle failed (exit ${r.exitCode})`))
       .catch((err) => $.ui.toast('claude-statusline: toggle failed: ' + (err && err.message ? err.message : String(err))))
     return h(Box, null, ...shown.flatMap(([label, w], i) => [
       ...(i ? [h(Text, null, ' ')] : []),
-      h(Button, { key: 'bsl-' + label, onPress: press }, `${label} ${Math.round(w.percentUsed)}%`),
+      h(Button, { key: 'bsl-' + label, onPress: press(label) }, `${label} ${Math.round(w.percentUsed)}%`),
     ]))
   })
 

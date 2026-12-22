@@ -28,6 +28,9 @@ st=$CLAUDE_CONFIG_DIR/settings.json
 # ---- expectations (copy-identical in test-resets-toggle.ps1) ----
 OFF='Reset times off.'
 ON_CLOCK='Reset times on (clock).'
+ONLY_7D='5h reset time off, 7d on (clock).'
+ONLY_5H='5h reset time on, 7d off (clock).'
+ONLY_5H_COUNTDOWN='5h reset time on, 7d off (countdown); status line refreshes every 60s.'
 ON_COUNTDOWN='Reset times on (countdown); status line refreshes every 60s.'
 UNOWNED_NOTE=" statusLine is not claude-statusline's; set statusLine.refreshInterval ≤ 60 yourself to keep the countdown current."
 OWNED_SETTINGS='{"model":"opus","statusLine":{"type":"command","command":"bash ~/.claude/claude-statusline/scripts/statusline-launch.sh # bsl-cols=120"},"x-test-date":"2026-11-15T13:59:59Z"}'
@@ -127,32 +130,50 @@ run --format countdown; expect 0 "$ON_COUNTDOWN" 'symlinks'
 [[ $(json "$HOME/dotfiles/statusline.json") == '{"resets":true,"resets_format":"countdown"}' ]] || fail 'symlink statusline target'
 [[ $(sans_nonce "$HOME/dotfiles/settings.json") == "$OWNED_SETTINGS_COUNTDOWN_SANS_NONCE" ]] || fail 'symlink settings target'
 
-# --url: toggles, logs one line per click, accepts the trailing-slash form and a profile.
+# --slot: 5h and 7d are independent; without it both follow. Equal states are written as one boolean, other keys kept.
+reset; put "$st" "$OWNED_SETTINGS"
+put "$sl" '{"theme":"x","resets":true}'
+run --set toggle --slot 7d; expect 0 "$ONLY_5H" 'slot 7d off'
+[[ $(json "$sl") == '{"theme":"x","resets":{"five_hour":true,"seven_day":false}}' ]] || fail "slot 7d off json: $(json "$sl")"
+run --get; expect 0 "$ONLY_5H" 'slot get'
+run --set on -t 7d; expect 0 "$ON_CLOCK" 'slot 7d on'
+[[ $(json "$sl") == '{"theme":"x","resets":true}' ]] || fail "slot 7d on json: $(json "$sl")"
+run --slot 5h --set off; expect 0 "$ONLY_7D" 'slot 5h off'
+run --set toggle; expect 0 "$OFF" 'toggle hides both when one shows'
+run --set toggle; expect 0 "$ON_CLOCK" 'toggle shows both when none does'
+put "$sl" '{"resets":{"seven_day":false},"resets_format":"countdown"}'
+run --sync; expect 0 '' 'slot sync'
+[[ $(sans_nonce "$st") == "$OWNED_SETTINGS_COUNTDOWN_SANS_NONCE" ]] || fail "one slot in countdown keeps the interval: $(sans_nonce "$st")"
+run --get; expect 0 "$ONLY_5H_COUNTDOWN" 'a missing slot key means shown'
+
+# --url: toggles its own slot, logs one line per click, accepts the trailing-slash form and a profile.
 reset; log=$CLAUDE_CONFIG_DIR/claude-statusline/url-handler.log
-run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$OFF" 'url 5h'
-[[ $(json "$sl") == '{"resets":false}' ]] || fail "url 5h json: $(json "$sl")"
-run -u 'claude-statusline://toggle/?slot=7d'; expect 0 "$ON_CLOCK" 'url 7d trailing slash'
-[[ $(wc -l <"$log" | tr -d ' ') == 2 ]] || fail "url log lines: $(cat "$log")"
+run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$ONLY_7D" 'url 5h'
+[[ $(json "$sl") == '{"resets":{"five_hour":false,"seven_day":true}}' ]] || fail "url 5h json: $(json "$sl")"
+run -u 'claude-statusline://toggle/?slot=7d'; expect 0 "$OFF" 'url 7d trailing slash'
+[[ $(json "$sl") == '{"resets":false}' ]] || fail "url 7d json: $(json "$sl")"
+run --url 'claude-statusline://toggle?slot=7d'; expect 0 "$ONLY_7D" 'url 7d again leaves 5h alone'
+[[ $(wc -l <"$log" | tr -d ' ') == 3 ]] || fail "url log lines: $(cat "$log")"
 while IFS= read -r l; do [[ $l =~ $LOG_LINE_OK ]] || fail "url log line: [$l]"; done <"$log"
 mkdir -p "$HOME/.claude-work"
-run --url 'claude-statusline://toggle?slot=5h&profile=work'; expect 0 "$OFF" 'url profile'
-[[ $(json "$HOME/.claude-work/statusline.json") == '{"resets":false}' ]] || fail 'url profile json'
-[[ $(json "$sl") == '{"resets":true}' ]] || fail 'url profile touched the default profile'
+run --url 'claude-statusline://toggle?slot=5h&profile=work'; expect 0 "$ONLY_7D" 'url profile'
+[[ $(json "$HOME/.claude-work/statusline.json") == '{"resets":{"five_hour":false,"seven_day":true}}' ]] || fail 'url profile json'
+[[ $(json "$sl") == '{"resets":{"five_hour":false,"seven_day":true}}' ]] || fail 'url profile touched the default profile'
 [[ $(wc -l <"$HOME/.claude-work/claude-statusline/url-handler.log" | tr -d ' ') == 1 ]] || fail 'url profile log'
 # The log keeps the last 50 lines.
 for i in $(seq 1 60); do printf 'old %s\n' "$i"; done >"$log"
-run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$OFF" 'url log cap'
+run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$ON_CLOCK" 'url log cap'
 [[ $(wc -l <"$log" | tr -d ' ') == 50 && $(head -n 1 "$log") == 'old 12' && $(tail -n 1 "$log") =~ $LOG_LINE_OK ]] || fail 'url log not capped to 50'
 # A profile-less click means ~/.claude, whatever CLAUDE_CONFIG_DIR the handler's environment carries.
 reset; mkdir -p "$HOME/other"
 export CLAUDE_CONFIG_DIR=$HOME/other
 run --url 'claude-statusline://toggle?slot=5h'
 export CLAUDE_CONFIG_DIR=$temp/home/.claude
-expect 0 "$OFF" 'url ambient CLAUDE_CONFIG_DIR'
-[[ $(json "$sl") == '{"resets":false}' && ! -e $HOME/other/statusline.json ]] || fail 'url without profile followed CLAUDE_CONFIG_DIR'
+expect 0 "$ONLY_7D" 'url ambient CLAUDE_CONFIG_DIR'
+[[ $(json "$sl") == '{"resets":{"five_hour":false,"seven_day":true}}' && ! -e $HOME/other/statusline.json ]] || fail 'url without profile followed CLAUDE_CONFIG_DIR'
 # A log that cannot be written is reported on stderr; the toggle itself still succeeds.
 reset; put "$CLAUDE_CONFIG_DIR/claude-statusline" 'not a directory'
-run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$OFF" 'url log unwritable'
+run --url 'claude-statusline://toggle?slot=5h'; expect 0 "$ONLY_7D" 'url log unwritable'
 [[ $err == *'cannot write'* ]] || fail "url log unwritable not reported: err=[$err]"
 
 # ---- negative (PASS = exactly the declared exit code and no write) ----
@@ -168,6 +189,11 @@ neg 2 'format Clock' --format Clock
 neg 2 'missing value' --set
 neg 2 'missing url' --url
 neg 2 'two actions' --get --sync
+neg 2 'slot 1d' --set toggle --slot 1d
+neg 2 'slot without a value' --set toggle --slot
+neg 2 'slot alone' --slot 5h
+neg 2 'slot with format' --format clock --slot 5h
+neg 2 'slot with get' --get --slot 5h
 for u in 'evil://toggle?slot=5h' 'claude-statusline://toggle?slot=1d' 'claude-statusline://toggle?slot=5h&x=1' \
   'claude-statusline://toggle?slot=5h&profile=..' 'claude-statusline://toggle?slot=5h&profile=a/b' \
   'claude-statusline://toggle?slot=5h&profile=missing' 'claude-statusline://toggle?slot=5h;rm -rf ~' \

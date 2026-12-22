@@ -7,13 +7,14 @@
 
 function Usage {
     @'
-Usage: resets-toggle.ps1 -g|--get | -s|--set on|off|toggle | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
+Usage: resets-toggle.ps1 -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
 
   -g, --get                    Print the current state.
   -s, --set on|off|toggle      Show, hide or toggle the reset times.
+  -t, --slot 5h|7d             With --set: only this slot. Without it, both (toggle hides both if either shows).
   -f, --format clock|countdown Pick the format (also shows the reset times).
   -y, --sync                   Reconcile settings.json refreshInterval with statusline.json; silent.
-  -u, --url <uri>              Toggle from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
+  -u, --url <uri>              Toggle one slot from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
   -h, --help                   Show help.
 
 Config dir: CLAUDE_CONFIG_DIR, else ~/.claude; a --url profile selects ~/.claude-<name>.
@@ -28,7 +29,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'config/constants.ps1')
 $id = ConvertFrom-StringData (Get-Content -Raw -LiteralPath (Join-Path $root 'config/identity.env'))
 
-$action = ''; $value = ''; $n = 0
+$action = ''; $value = ''; $slot = ''; $n = 0
 for ($i = 0; $i -lt $args.Count; $i++) {
     $a = [string]$args[$i]
     if ($a -ceq '-h' -or $a -ceq '--help') { Usage; exit 0 }
@@ -39,10 +40,14 @@ for ($i = 0; $i -lt $args.Count; $i++) {
         $action = if ($a -cin '-s', '--set') { 'set' } elseif ($a -cin '-f', '--format') { 'format' } else { 'url' }
         $value = [string]$args[++$i]
     }
+    elseif ($a -cin '-t', '--slot') {
+        if ($i + 1 -ge $args.Count -or $slot -or [string]$args[$i + 1] -cnotin '5h', '7d') { UsageFail }
+        $slot = [string]$args[++$i]; continue
+    }
     else { UsageFail }
     $n++
 }
-if ($n -ne 1) { UsageFail }
+if ($n -ne 1 -or ($slot -and $action -cne 'set')) { UsageFail }
 if (-not ("${action}:$value" -cin 'set:on', 'set:off', 'set:toggle', 'format:clock', 'format:countdown', 'get:', 'sync:' -or $action -ceq 'url')) { UsageFail }
 
 $homeDir = if ($IsWindows) { $env:USERPROFILE } else { $env:HOME }
@@ -73,13 +78,13 @@ function Write-Atomic([string]$dst, [string]$text, [string]$digest = '') {
 function Read-Json([string]$p) { Get-Content -Raw -LiteralPath $p | ConvertFrom-Json -AsHashtable -DateKind String -ErrorAction Stop }
 function To-Json($o) { $o | ConvertTo-Json -Depth 100 }
 
-# ---- --url: validate, then run --set toggle against the URL's profile and log the outcome ----
+# ---- --url: validate, then run --set toggle for its slot against the URL's profile and log the outcome ----
 if ($action -ceq 'url') {
     # .NET $ also matches before a trailing \n, so reject CR and LF anywhere before the anchored match.
     if ($value.Contains("`r") -or $value.Contains("`n")) { Fail 'invalid URL' 2 }
     $m = [regex]::Match($value, $RESETS_TOGGLE_URL_SCHEME_TOGGLE_SLOT_5H_OR_7D_OPTIONAL_PROFILE_FULL_MATCH)
     if (-not $m.Success) { Fail 'invalid URL' 2 }
-    # The slot (group 1) is validated only; the toggle is global.
+    $slot = $m.Groups[1].Value
     $profileName = $m.Groups[2].Value -replace '^&profile=', ''
     # The renderer drops the profile only for ~/.claude; the handler's own CLAUDE_CONFIG_DIR is not the session's.
     $cfg = Join-Path $homeDir '.claude'
@@ -90,7 +95,7 @@ if ($action -ceq 'url') {
     $savedCfg = $env:CLAUDE_CONFIG_DIR; $savedErr = [Console]::Error; $sw = [IO.StringWriter]::new()
     try {
         $env:CLAUDE_CONFIG_DIR = $cfg; [Console]::SetError($sw)
-        & $PSCommandPath --set toggle
+        & $PSCommandPath --set toggle --slot $slot
         $rc = $LASTEXITCODE
     } finally { [Console]::SetError($savedErr); $env:CLAUDE_CONFIG_DIR = $savedCfg }
     $err = $sw.ToString().TrimEnd("`r", "`n")
@@ -116,11 +121,19 @@ if ($exists) {
     if ($cur -isnot [Collections.IDictionary]) { Fail "$sl is not a JSON object; left unchanged" 1 }
 }
 $currentText = To-Json $cur
-switch ("${action}:$value") {
-    'set:on' { $cur['resets'] = $true }
-    'set:off' { $cur['resets'] = $false }
-    'set:toggle' { $cur['resets'] = $cur['resets'] -is [bool] -and -not $cur['resets'] }
-    { $_ -clike 'format:*' } { $cur['resets'] = $true; $cur['resets_format'] = $value }
+# .resets is a boolean for both slots, or {"five_hour": …, "seven_day": …}; a missing key means shown.
+function Test-On([string]$key) { $v = $cur['resets']; if ($v -is [Collections.IDictionary]) { $v = $v[$key] }; return -not ($v -is [bool] -and -not $v) }
+$five = Test-On 'five_hour'; $seven = Test-On 'seven_day'
+if ($action -ceq 'format') { $five = $seven = $true }
+elseif ($action -ceq 'set') {
+    $now = if ($slot -ceq '5h') { $five } elseif ($slot -ceq '7d') { $seven } else { $five -or $seven }
+    $want = if ($value -ceq 'toggle') { -not $now } else { $value -ceq 'on' }
+    if ($slot -cne '7d') { $five = $want }
+    if ($slot -cne '5h') { $seven = $want }
+}
+if ($action -cin 'set', 'format') {
+    $cur['resets'] = if ($five -eq $seven) { $five } else { [ordered]@{ five_hour = $five; seven_day = $seven } }
+    if ($action -ceq 'format') { $cur['resets_format'] = $value }
 }
 $changed = $false
 if ($action -cin 'set', 'format' -and ((To-Json $cur) -cne $currentText -or -not $exists)) {
@@ -130,7 +143,7 @@ if ($action -cin 'set', 'format' -and ((To-Json $cur) -cne $currentText -or -not
     } catch { Fail "cannot write $sl" 1 }
     $changed = $true
 }
-$state = if ($cur['resets'] -is [bool] -and -not $cur['resets']) { 'off' } elseif ($cur['resets_format'] -ceq 'countdown') { 'countdown' } else { 'clock' }
+$state = if (-not ($five -or $seven)) { 'off' } elseif ($cur['resets_format'] -ceq 'countdown') { 'countdown' } else { 'clock' }
 
 # ---- settings.json: refreshInterval for the countdown, plus a nonce bump when statusline.json changed ----
 $unowned = $false
@@ -167,10 +180,11 @@ if ($action -cne 'get') {
 }
 
 if ($action -ceq 'sync') { exit 0 }
+$what = if ($five -eq $seven) { 'Reset times on' } else { "5h reset time $($five ? 'on' : 'off'), 7d $($seven ? 'on' : 'off')" }
 $msg = switch ($state) {
     'off' { 'Reset times off.' }
-    'clock' { 'Reset times on (clock).' }
-    default { "Reset times on (countdown); status line refreshes every ${ri}s." }
+    'clock' { "$what (clock)." }
+    default { "$what (countdown); status line refreshes every ${ri}s." }
 }
 if ($unowned -and $action -cne 'get') { $msg += " statusLine is not $($id.PLUGIN_NAME)'s; set statusLine.refreshInterval ≤ $ri yourself to keep the countdown current." }
 $msg

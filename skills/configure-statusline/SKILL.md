@@ -31,7 +31,7 @@ Edit `statusline.json` atomically. Start from `statusline.example.json` when abs
 - `displayCompactionWhenAutoIsOff`: boolean, default `true`. The `compact` segment (percentage left until auto-compact fires) reads `(OFF)` while Claude Code's auto-compact is off; `false` hides it then. It never affects the segment while auto-compact is on, and it does not turn auto-compact itself on or off.
 - Percentages always take the gradient colour of their bar tip. `thresholds` and `colors` from older configs are ignored; remove them when touching the file.
 - `fable`: model display name, refresh interval of at least 60 seconds, and maximum stale interval of at least 60 seconds.
-- `resets`: boolean, default `true`. Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
+- `resets`: boolean, default `true`, or one boolean per slot, `{"five_hour": true, "seven_day": false}` (a missing key means shown). Shows when the 5h and 7d limits reset, after each slot's `(pct%)`. `false` hides the reset text.
 - `resets_format`: `clock` (default) or `countdown`, case-sensitive. Any other value rejects the config.
 
 Report an exact validation error before changing invalid input. Keep existing values not mentioned by user.
@@ -40,18 +40,18 @@ Report an exact validation error before changing invalid input. Keep existing va
 
 Each 5h and 7d slot can show when its limit resets, from the `rate_limits.*.resets_at` the status line receives; a window that is absent shows nothing. The time is rounded up to the next whole minute, in the local time zone.
 
-- `clock` (default): 5h shows `↻10:40p` (12-hour `h:MM` then `a` or `p`; midnight `12:00a`); 7d shows `↻F20|2:00p` (day code, day of month, then the same 12-hour time). Day codes: `M` Mon, `T` Tue, `W` Wed, `R` Thu, `F` Fri, `Sa` Sat, `Su` Sun.
-- `countdown`: `↻2h13m`, under an hour `↻42m`, a day or more `↻4d6h`.
+- `clock` (default): 5h shows `10:40p` (12-hour `h:MM` then `a` or `p`; midnight `12:00a`); 7d shows `F20|2:00p` (day code, day of month, then the same 12-hour time). Day codes: `M` Mon, `T` Tue, `W` Wed, `R` Thu, `F` Fri, `Sa` Sat, `Su` Sun.
+- `countdown`: `2h13m`, under an hour `42m`, a day or more `4d6h`.
 - Ladder: `resets` is the first default step, so a narrow line drops the reset text from both slots before anything else. A custom `fit.ladder` is used as written. Whenever you touch a `statusline.json` whose `fit.ladder` lacks `resets`, offer the user the choice: add `"resets"` at the front of the ladder, or set `"resets": false`. Do not add it without asking.
 
 Four ways to toggle, all rewriting only `resets` / `resets_format` in `statusline.json` (other keys are kept, a missing file is created, an invalid one is refused untouched):
 
-1. `/statusline-resets [toggle|on|off|clock|countdown|status]`: answers instantly, no model turn; no argument toggles. Needs Claude Code 2.1.286 or later.
+1. `/statusline-resets [5h|7d] [toggle|on|off]`, or `clock`, `countdown`, `status`: answers instantly, no model turn; no argument toggles both slots, `5h` or `7d` only that one. Needs Claude Code 2.1.286 or later.
 2. `ctrl+x r`: installed by the installer into `keybindings.json` (`Chat` context). Same requirement. A chord already bound to something else is left alone with a warning.
-3. The band above the prompt: `5h N%` and `7d N%` buttons drawn by the plugin's mod once usage figures arrive; a plain click toggles in fullscreen rendering (`/tui fullscreen`), Enter on a focused button elsewhere. Needs Claude Code 2.1.345 or later.
-4. Ctrl/Cmd+click on the `N%` inside the 5h or 7d parentheses: needs a terminal with hyperlink support; no link is drawn under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>`, and it works only after the installer registered the `claude-statusline://` handler. On Windows the installer adds `claude-statusline` to Windows Terminal's `safeUriSchemes` (it prints the file it edited); `-W` / `--no-wt-scheme` skips that and prints the line to add by hand.
+3. The band above the prompt: `5h N%` and `7d N%` buttons drawn by the plugin's mod once usage figures arrive; a plain click toggles that slot in fullscreen rendering (`/tui fullscreen`), Enter on a focused button elsewhere. Needs Claude Code 2.1.345 or later.
+4. Ctrl/Cmd+click on the `N%` inside the 5h or 7d parentheses toggles that slot: needs a terminal with hyperlink support; no link is drawn under tmux, WSL or `NO_COLOR`, or when the config dir is neither `~/.claude` nor `~/.claude-<name>`, and it works only after the installer registered the `claude-statusline://` handler. On Windows the installer adds `claude-statusline` to Windows Terminal's `safeUriSchemes` (it prints the file it edited); `-W` / `--no-wt-scheme` skips that and prints the line to add by hand.
 
-On older clients, or when none of the four works, edit `statusline.json` directly or run `scripts/resets-toggle.sh` (`pwsh -NoProfile -File scripts/resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle`, or `--format clock|countdown`; `--format` also turns reset times on.
+On older clients, or when none of the four works, edit `statusline.json` directly or run `scripts/resets-toggle.sh` (`pwsh -NoProfile -File scripts/resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` (`--slot 5h|7d` for one slot), or `--format clock|countdown`; `--format` also turns reset times on.
 
 Countdown only stays current if the status line refreshes. When the status line is claude-statusline's own, selecting `countdown` sets `statusLine.refreshInterval` to 60 when none is set, and leaving `countdown` removes a `refreshInterval` of exactly 60 (even one the user set); any other value is kept. When the status line is not ours, nothing in `settings.json` is touched, and the user must set `statusLine.refreshInterval` to 60 or less themselves. When a toggle actually changes `statusline.json` and the status line is ours, it also bumps the `# bsl-cols=` nonce so Claude Code redraws at once.
 

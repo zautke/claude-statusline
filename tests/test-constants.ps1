@@ -14,7 +14,6 @@ function Fail([string]$msg) { [Console]::Error.WriteLine("FAIL: $msg"); exit 1 }
 function Vis([string]$s) { $s.Replace([string][char]27, '<ESC>').Replace([string][char]7, '<BEL>') }
 
 # Values.
-if ($RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW -cne '↻') { Fail 'reset glyph' }
 if ($WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa.Count -ne 7 -or ($WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa -join ' ') -cne 'Su M T W R F Sa') { Fail 'day codes' }
 if ($RESETS_COUNTDOWN_STATUS_LINE_REFRESH_INTERVAL_SECONDS -ne 60) { Fail 'refresh interval' }
 if ($RESETS_TOGGLE_DEFAULT_KEY_CHORD_CTRL_X_THEN_R -cne 'ctrl+x r') { Fail 'default chord' }

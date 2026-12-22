@@ -76,7 +76,10 @@ if (Test-Path -LiteralPath $configPath) {
             if ($cfg.widths -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid widths' }
             foreach ($p in $cfg.widths.PSObject.Properties) { if (-not (Test-Int $p.Value) -or $p.Value -lt 1 -or $p.Value -gt 128) { throw 'invalid widths' } }
         }
-        if ($null -ne $cfg.resets -and $cfg.resets -isnot [bool]) { throw 'invalid resets' }
+        if ($null -ne $cfg.resets -and $cfg.resets -isnot [bool]) {
+            if ($cfg.resets -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid resets' }
+            foreach ($p in $cfg.resets.PSObject.Properties) { if ($p.Name -cnotin 'five_hour', 'seven_day' -or $p.Value -isnot [bool]) { throw 'invalid resets' } }
+        }
         if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
@@ -89,8 +92,13 @@ if (Test-Path -LiteralPath $configPath) {
     } catch { $cfg = $null; $fableModel = 'Fable'; $fableLabel = 'Fable'; $fableWidth = 12; $fitReserve = 0; $minBarCells = 3; $fableRefreshSeconds = 600; $fableMaxStale = 86400 }
 }
 # Reset-time mode: off | clock | countdown.
-$resetsMode = 'clock'
-if ($cfg) { if ($cfg.resets -eq $false) { $resetsMode = 'off' } elseif ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format } }
+# Whether each slot shows its reset time (resets: a boolean for both, or an object per slot; a missing key means shown).
+$resetsMode = 'clock'; $fiveOn = $true; $sevenOn = $true
+if ($cfg) {
+    if ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format }
+    if ($cfg.resets -is [bool]) { $fiveOn = $sevenOn = $cfg.resets }
+    elseif ($null -ne $cfg.resets) { $fiveOn = $cfg.resets.five_hour ?? $true; $sevenOn = $cfg.resets.seven_day ?? $true }
+}
 # Labels, bar widths and segment order, as in the Bash renderer ($cfg is $null when the file is absent or invalid).
 $L = @{ context = 'ctx'; compact = ''; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
 $Wd = @{ context = 12; compact = 12; disk = 12; tmp = 15; five_hour = 12; seven_day = 12; fable = 12 }
@@ -409,7 +417,7 @@ $sevenPct = if ($null -ne $rl7d) { [int][math]::Round($rl7d) } else { $null }
 $nowEpoch = 0L
 if (-not ($env:CLAUDE_STATUSLINE_NOW -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [long]::TryParse($env:CLAUDE_STATUSLINE_NOW, [ref]$nowEpoch))) { $nowEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Get-ResetText($at, [string]$slot) {
-    if ($resetsMode -eq 'off' -or -not ($at -is [int] -or $at -is [long] -or $at -is [double] -or $at -is [decimal])) { return '' }
+    if (-not ($at -is [int] -or $at -is [long] -or $at -is [double] -or $at -is [decimal])) { return '' }
     if ($at -lt 0 -or $at -gt $RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC) { return '' }
     $up = [long]([math]::Ceiling([double]$at / 60) * 60)
     if ($resetsMode -eq 'clock') {
@@ -420,12 +428,12 @@ function Get-ResetText($at, [string]$slot) {
         $m = [math]::Max(0L, [long][math]::Ceiling(($up - $nowEpoch) / 60.0))
         $s = if ($m -ge 1440) { "$([math]::Floor($m / 1440))d$([math]::Floor($m % 1440 / 60))h" } elseif ($m -ge 60) { "$([math]::Floor($m / 60))h$($m % 60)m" } else { "${m}m" }
     }
-    return "$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW$s"
+    return $s
 }
-# Appended to a 5h/7d slot's values: the reset text, if any and resets are on.
-function Get-ResetTail([string]$text) { if ($resetsMode -ne 'off' -and $text) { return " ${C_VAL}${text}${R}" } else { return '' } }
-$fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h')
-$sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
+# Appended to a 5h/7d slot's values: the reset text, if any and shown for that slot.
+function Get-ResetTail([string]$text, [bool]$on) { if ($on -and $text) { return " ${C_VAL}${text}${R}" } else { return '' } }
+$fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h') $fiveOn
+$sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d') $sevenOn
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
 $defaultLadder = @('compact_int','compact_word','compact_no_count','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')

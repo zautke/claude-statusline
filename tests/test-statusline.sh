@@ -185,50 +185,54 @@ rr() { # $1 extra config keys, $2 payload, $3 columns (default 400)
 want() { [[ $2 == "$3" ]] || { printf 'resets %s: got [%s] want [%s]\n' "$1" "$2" "$3" >&2; exit 1; }; }
 B5='5h ██▍░░░░░░░░░ (20%)' B7='7d ███▋░░░░░░░░ (30%)' cd_='"resets_format":"countdown"'
 fix=$(rp 1794435180 1794794400)
-want countdown "$(rr "$cd_" "$fix")" "$B5 ↻2h13m ● $B7 ↻4d6h"
-want clock "$(rr '' "$fix")" "$B5 ↻10:13p ● $B7 ↻M16|2:00a"
-want clock-explicit "$(rr '"resets":true,"resets_format":"clock"' "$fix")" "$B5 ↻10:13p ● $B7 ↻M16|2:00a"
+want countdown "$(rr "$cd_" "$fix")" "$B5 2h13m ● $B7 4d6h"
+want clock "$(rr '' "$fix")" "$B5 10:13p ● $B7 M16|2:00a"
+want only-5h "$(rr '"resets":{"seven_day":false}' "$fix")" "$B5 10:13p ● $B7"
+want only-7d "$(rr '"resets":{"five_hour":false,"seven_day":true}' "$fix")" "$B5 ● $B7 M16|2:00a"
+want neither "$(rr '"resets":{"five_hour":false,"seven_day":false}' "$fix")" "$B5 ● $B7"
+want bad-slot "$(rr '"resets":{"fable":false},"resets_format":"countdown"' "$fix" | grep -o '10:13p')" '10:13p'
+want clock-explicit "$(rr '"resets":true,"resets_format":"clock"' "$fix")" "$B5 10:13p ● $B7 M16|2:00a"
 # Day code, day of month and 12-hour h:MMa|p: Sunday 2026-11-15 00:00 UTC plus k days and k hours, one epoch per weekday;
 # k=0 is midnight, 12:00a.
 codes=(Su M T W R F Sa)
 for k in 0 1 2 3 4 5 6; do
-  want "day $k" "$(rr '' "$(rp '' $((1794700800+k*86400+k*3600)))")" "$B5 ● $B7 ↻${codes[k]}$((15+k))|$((k==0?12:k)):00a"
+  want "day $k" "$(rr '' "$(rp '' $((1794700800+k*86400+k*3600)))")" "$B5 ● $B7 ${codes[k]}$((15+k))|$((k==0?12:k)):00a"
 done
 # Round-up: :59:59 reaches the next minute (and Saturday 23:59:59 the next day); an exact minute stays.
-want roundup "$(rr '' "$(rp 1794751199 1795305599)")" "$B5 ↻2:00p ● $B7 ↻Su22|12:00a"
-want exact "$(rr '' "$(rp 1794751140 '')")" "$B5 ↻1:59p ● $B7"
+want roundup "$(rr '' "$(rp 1794751199 1795305599)")" "$B5 2:00p ● $B7 Su22|12:00a"
+want exact "$(rr '' "$(rp 1794751140 '')")" "$B5 1:59p ● $B7"
 # Countdown minutes, a sub-minute remainder rounding up, and a reset already past.
-want minutes "$(rr "$cd_" "$(rp 1794427500 1794427261)")" "$B5 ↻5m ● $B7 ↻2m"
+want minutes "$(rr "$cd_" "$(rp 1794427500 1794427261)")" "$B5 5m ● $B7 2m"
 # Countdown thresholds: 59m stays minutes, 60m turns into hours, 1439m stays hours, 1440m turns into days.
-want bounds-hour "$(rr "$cd_" "$(rp 1794430740 1794430800)")" "$B5 ↻59m ● $B7 ↻1h0m"
-want bounds-day "$(rr "$cd_" "$(rp 1794513540 1794513600)")" "$B5 ↻23h59m ● $B7 ↻1d0h"
+want bounds-hour "$(rr "$cd_" "$(rp 1794430740 1794430800)")" "$B5 59m ● $B7 1h0m"
+want bounds-day "$(rr "$cd_" "$(rp 1794513540 1794513600)")" "$B5 23h59m ● $B7 1d0h"
 # Out of range (a millisecond epoch, 1e300, negative): no reset text, each slot on its own, both formats.
 for x in '' "$cd_"; do
   want "out-of-range [$x]" "$(rr "$x" "$(rp 1794435180000 1e300)")" "$B5 ● $B7"
-  if [[ -n $x ]]; then w='↻4d6h'; else w='↻M16|2:00a'; fi
+  if [[ -n $x ]]; then w='4d6h'; else w='M16|2:00a'; fi
   want "out-of-range-one [$x]" "$(rr "$x" "$(rp -60 1794794400)")" "$B5 ● $B7 $w"
 done
-want past "$(rr "$cd_" "$(rp 1794426600 '')")" "$B5 ↻0m ● $B7"
+want past "$(rr "$cd_" "$(rp 1794426600 '')")" "$B5 0m ● $B7"
 want off "$(rr '"resets":false' "$fix")" "$B5 ● $B7"
 want off-countdown "$(rr '"resets":false,"resets_format":"countdown"' "$fix")" "$B5 ● $B7"
 # Absent 5h reset time: glyph only on 5h, 7d intact. Absent 5h window: the 7d slot alone, still correct.
-want no-five-reset "$(rr "$cd_" "$(rp '' 1794794400)")" "$B5 ● $B7 ↻4d6h"
-want no-five-window "$(rr "$cd_" '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}')" "$B7 ↻4d6h"
+want no-five-reset "$(rr "$cd_" "$(rp '' 1794794400)")" "$B5 ● $B7 4d6h"
+want no-five-window "$(rr "$cd_" '{"rate_limits":{"seven_day":{"used_percentage":30,"resets_at":1794794400}}}')" "$B7 4d6h"
 want non-number "$(rr "$cd_" '{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":"soon"},"seven_day":{"used_percentage":30,"resets_at":null}}}')" "$B5 ● $B7"
 # Stacked: reset text and glyph sit on the values row only; every separator column lines up.
 stk2=$(rr "$cd_,\"fit\":{\"rows\":2}" "$fix" $((37+margin)))
 [[ $(rows "$stk2") -eq 2 ]] || { printf 'resets stacked: expected 2 rows: %s\n' "$stk2" >&2; exit 1; }
 s1=$(row "$stk2" 1) s2=$(row "$stk2" 2)
-[[ $s1 != *↻* && $s1 != *⊟* && $s2 == *"(20%) ↻2h13m"*"(30%) ↻4d6h"* ]] || { printf 'resets stacked rows wrong:\n%s\n' "$stk2" >&2; exit 1; }
+[[ $s1 != *2h13m* && $s1 != *⊟* && $s2 == *"(20%) 2h13m"*"(30%) 4d6h"* ]] || { printf 'resets stacked rows wrong:\n%s\n' "$stk2" >&2; exit 1; }
 seps() { local s=$1 i o=; for ((i=0;i<${#s};i++)); do [[ ${s:i:1} == ● ]]&&o+="$i "; done; printf '%s' "$o"; }
 [[ -n $(seps "$s1") && $(seps "$s1") == "$(seps "$s2")" ]] || { printf 'resets stacked separators misaligned: [%s] [%s]\n' "$(seps "$s1")" "$(seps "$s2")" >&2; exit 1; }
 # Colour: the reset text and glyph carry the value colour (SGR 38;5;243).
 printf '{"segments":["model","five_hour","seven_day"],%s}' "$cd_" >"$CLAUDE_CONFIG_DIR/statusline.json"
 col=$(printf '%s' "$fix" | env -u NO_COLOR COLUMNS=400 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh")
-[[ $col == *$'\033[38;5;243m↻2h13m\033[0m'* && $col == *$'\033[38;5;243m↻4d6h\033[0m'* ]] || { printf 'resets colour: value SGR missing: %q\n' "$col" >&2; exit 1; }
+[[ $col == *$'\033[38;5;243m2h13m\033[0m'* && $col == *$'\033[38;5;243m4d6h\033[0m'* ]] || { printf 'resets colour: value SGR missing: %q\n' "$col" >&2; exit 1; }
 # The whole coloured line, byte for byte; the ps1 twin asserts the same literal (model colour, bar gradient, SGR order).
 E=$'\033'
-want colour-line "$col" "${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m▍         ${E}[0m (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m▋        ${E}[0m (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h${E}[0m"
+want colour-line "$col" "${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m▍         ${E}[0m (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m▋        ${E}[0m (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m4d6h${E}[0m"
 # ---- exclusion ladder map. Segments pinned (no /tmp) so every machine renders the same stages. ----
 order=(resets disk_label ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label seven_segment five_segment)
 # Countdown keeps the reset text independent of the machine's time zone.
@@ -251,7 +255,7 @@ expect_step() { # $1 step, $2 expected floor output
   local o; o=$(floor "$1"); [[ $(mask_disk "$o") == "$(mask_disk "$2")" ]] || { printf 'ladder %s: got [%s] want [%s]\n' "$1" "$o" "$2" >&2; exit 1; }
 }
 t=${base//(/}; t=${t//)/}
-t2=${base// ↻2h13m/}; expect_step resets "${t2// ↻4d6h/}"
+t2=${base// 2h13m/}; expect_step resets "${t2// 4d6h/}"
 expect_step disk_label "${base//disk /}"
 expect_step ctx_int "${base//51.1K\//51K/}"
 expect_step no_parens "$t"
@@ -265,8 +269,8 @@ expect_step fable_segment "${base// ● Fable (42%)/}"
 expect_step seven_label "${base//7d (/(}"
 expect_step five_label "${base//5h (/(}"
 expect_step ctx_label "${base//ctx 51.1K/51.1K}"
-expect_step seven_segment "${base// ● 7d (30%) ↻4d6h/}"
-expect_step five_segment "${base// ● 5h (20%) ↻2h13m/}"
+expect_step seven_segment "${base// ● 7d (30%) 4d6h/}"
+expect_step five_segment "${base// ● 5h (20%) 2h13m/}"
 o=$(floor disk_int)
 [[ $o =~ $DISK_FREE_INTEGER_THEN_UNIT_THEN_SPACE_FREE ]] || { printf 'ladder disk_int: no integer disk value: %s\n' "$o" >&2; exit 1; }
 inum=${BASH_REMATCH[1]}

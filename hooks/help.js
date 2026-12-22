@@ -61,22 +61,23 @@ EDITING
   resets: `NAME
   reset times - when the 5h and 7d limits reset, on the status line
 SYNOPSIS
-  /statusline-resets [toggle|on|off|clock|countdown|status]
+  /statusline-resets [5h|7d] [toggle|on|off]
+  /statusline-resets clock|countdown|status
   ctrl+x r      same as toggle; bound by the installer
-  band          click 5h N% or 7d N% above the prompt: plain click in fullscreen, toggles on/off
-  click         Ctrl/Cmd+click on the N% inside the 5h or 7d parentheses toggles on/off
+  band          click 5h N% or 7d N% above the prompt: plain click in fullscreen, toggles that slot
+  click         Ctrl/Cmd+click on the N% inside the 5h or 7d parentheses toggles that slot
 FORMATS
-  clock      5h ↻10:13p; 7d ↻F20|2:00p (day code, day of month, 12-hour time with a or p, local time). Day codes M T W R F Sa Su (R is Thursday).
-  countdown  ↻2h13m, ↻42m, ↻4d6h. Sets statusLine.refreshInterval to 60 when the status line is ours and none is set.
+  clock      5h 10:13p; 7d F20|2:00p (day code, day of month, 12-hour time with a or p, local time). Day codes M T W R F Sa Su (R is Thursday).
+  countdown  2h13m, 42m, 4d6h. Sets statusLine.refreshInterval to 60 when the status line is ours and none is set.
 FIT
   On a narrow line the "resets" fit step drops them first (in the default ladder).
 CONFIG
-  resets         true | false (default true)
+  resets         true | false (default true), or per slot {"five_hour": true, "seven_day": false}
   resets_format  clock | countdown (default clock)
 NO CLICK
   Under tmux, WSL or NO_COLOR, or with a config dir other than ~/.claude or ~/.claude-<name>: use the band, the command or the key.
 OLDER CLAUDE CODE
-  Run scripts/resets-toggle.sh (resets-toggle.ps1 on Windows) with --get, --set on|off|toggle, or --format clock|countdown.`,
+  Run scripts/resets-toggle.sh (resets-toggle.ps1 on Windows) with --get, --set on|off|toggle (--slot 5h|7d for one), or --format clock|countdown.`,
 
   guard: `NAME
   usage guard - 5h usage in the model's context; pause before the limit
