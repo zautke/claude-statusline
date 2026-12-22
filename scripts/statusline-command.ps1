@@ -466,9 +466,9 @@ function Build {
                     # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
                     $lab = if ($L['compact']) { $L['compact'] }
                     elseif (-not $compactOn -or $F['compact_word']) { 'compact' }
-                    elseif ($trigger -le 0 -or $F['compact_no_count']) { 'before compact' }
-                    elseif ($F['compact_int']) { "before compact @ $(Get-FloorDiv ($trigger + 500) 1000)K" }
-                    else { "before compact @ $(Get-FloorDiv ($trigger + 50) 1000).$(Get-FloorDiv (($trigger + 50) % 1000) 100)K" }
+                    elseif ($trigger -le 0 -or $F['compact_no_count']) { 'left before compact' }
+                    elseif ($F['compact_int']) { "left before compact @ $(Get-FloorDiv ($trigger + 500) 1000)K" }
+                    else { "left before compact @ $(Get-FloorDiv ($trigger + 50) 1000).$(Get-FloorDiv (($trigger + 50) % 1000) 100)K" }
                     if ($F['compact_short'] -and $lab.Length -gt 3) { $lab = 'cpt' }
                     $top = "${C_LABEL}${lab}${R}"
                 }

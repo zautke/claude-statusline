@@ -69,7 +69,7 @@ class Renderer:
 
 def slot(line):
     """The compact slot's text, or None."""
-    return next((s for s in line.split(" ● ") if s.startswith(("before compact", "compact", "cpt"))), None)
+    return next((s for s in line.split(" ● ") if s.startswith(("left before compact", "compact", "cpt"))), None)
 
 
 def cases(run):
@@ -96,16 +96,16 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("before compact @ 167.0K [██████████░░] (80%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("before compact @ 167.0K [█████████░░░] (79%)", data=payload(2999, 32000, 1))
-    on, off = "before compact @ 167.0K [████████░░░░] (69%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("left before compact @ 167.0K [██████████░░] (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("left before compact @ 167.0K [█████████░░░] (79%)", data=payload(2999, 32000, 1))
+    on, off = "left before compact @ 167.0K [████████░░░░] (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
-    yield "no response yet", lambda: text("before compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
-    yield "no response yet, threshold reported", lambda: text("before compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
+    yield "no response yet", lambda: text("left before compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
+    yield "no response yet, threshold reported", lambda: text("left before compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
     # The reported threshold beats the worked-out one: at 1% used the window cannot be told from the percentage.
-    yield "reported threshold", lambda: text("before compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
-    yield "a million and more stays in K", lambda: text("before compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
+    yield "reported threshold", lambda: text("left before compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
+    yield "a million and more stays in K", lambda: text("left before compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
     for bad in ("", "0", "x", "-5"):
         yield f"reported {bad!r} is ignored", lambda b=bad: text(on, reported=b)
     yield "off beats a reported threshold", lambda: text(off, user=false, reported="367000")
@@ -149,7 +149,7 @@ def cases(run):
     def colours():
         got = run(only, color=True)
         # What is left is one colour, the number's; the used part keeps the grey track.
-        assert "\x1b[38;5;240mbefore compact @ 167.0K\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
+        assert "\x1b[38;5;240mleft before compact @ 167.0K\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
         assert "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
 
@@ -190,13 +190,13 @@ def cases(run):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
         got = run(cfg, cols=6, **kw)
         assert got == want, f"{name}: want {want!r}, got {got!r}"
-    yield "step compact_int", lambda: step("compact_int", "before compact @ 167K (69%)")
-    yield "step compact_no_count", lambda: step("compact_no_count", "before compact (69%)")
+    yield "step compact_int", lambda: step("compact_int", "left before compact @ 167K (69%)")
+    yield "step compact_no_count", lambda: step("compact_no_count", "left before compact (69%)")
     yield "step compact_word", lambda: step("compact_word", "compact (69%)")
     yield "a custom label replaces the text", lambda: step("resets", "room (69%)", cfg={"labels": {"compact": "room"}})
     yield "step compact_short", lambda: step("compact_short", "cpt (69%)")
     yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (69%)", cfg={"labels": {"compact": "ac"}})
-    yield "step no_parens", lambda: step("no_parens", "before compact @ 167.0K 69%")
+    yield "step no_parens", lambda: step("no_parens", "left before compact @ 167.0K 69%")
     yield "step compact_label", lambda: step("compact_label", "(69%)")
     yield "step compact_segment", lambda: step("compact_segment", "")
     yield "off: step compact_short", lambda: step("compact_short", "cpt (OFF)", user=false)

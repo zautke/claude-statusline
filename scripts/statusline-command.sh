@@ -357,9 +357,9 @@ build() {
           # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
           if [[ -n $L_compact ]]; then L=$L_compact
           elif ((!compact_on)) || [[ $F == *" compact_word "* ]]; then L=compact
-          elif ((trigger<=0)) || [[ $F == *" compact_no_count "* ]]; then L='before compact'
-          elif [[ $F == *" compact_int "* ]]; then L="before compact @ $(((trigger+500)/1000))K"
-          else L="before compact @ $(((trigger+50)/1000)).$(((trigger+50)%1000/100))K"; fi
+          elif ((trigger<=0)) || [[ $F == *" compact_no_count "* ]]; then L='left before compact'
+          elif [[ $F == *" compact_int "* ]]; then L="left before compact @ $(((trigger+500)/1000))K"
+          else L="left before compact @ $(((trigger+50)/1000)).$(((trigger+50)%1000/100))K"; fi
           [[ $F == *" compact_short "* && ${#L} -gt 3 ]]&&L=cpt
           top="$label_color$L$reset"
         fi

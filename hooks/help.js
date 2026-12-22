@@ -47,7 +47,7 @@ FILE
   \${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json. Start from the plugin's statusline.example.json; with no file, defaults apply.
 KEYS
   segments           order and visibility: model profile cwd context compact disk tmp five_hour seven_day fable
-  labels             text per segment, e.g. {"five_hour": "5h"}; one for compact replaces "before compact @ 367.0K"
+  labels             text per segment, e.g. {"five_hour": "5h"}; one for compact replaces "left before compact @ 367.0K"
   widths             bar length per segment, 1-128
   fit.rows           1, or 2 for two aligned rows before shrinking
   fit.reserve        cells held back from the terminal width, 0-200
