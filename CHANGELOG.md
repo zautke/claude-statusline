@@ -14,6 +14,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 - The arrow before the reset times is gone: `5h (20%) 10:13p` (`fix/bars-survive-narrow`)
   - 221 · [9904d8a](https://github.com/zautke/claude-statusline/commit/9904d8aebe83a86a2edf62b9092a5edf42c93168) fix(statusline): bars in eighths, down to 3 cells, and kept before the compact label's words
   - 222 · [9fed0b2](https://github.com/zautke/claude-statusline/commit/9fed0b2b58f130a3d883f6e0f3003fd54c28af88) fix(resets): 5h and 7d toggle independently, no arrow before the times
+  - 224 · [71da130](https://github.com/zautke/claude-statusline/commit/71da1301fa7c5de28c3ed40393d43cdce3182886) test(resets): an unknown slot falls back to the whole default line
 - Bars are drawn in eighths of a cell on a solid grey track, without brackets, and shrink to 3 cells instead of 5 (`fit.min_bar_cells`): a 3-cell bar shows 24 levels in the place of 5 (`fix/bars-survive-narrow`)
   - 220 · [80a832d](https://github.com/zautke/claude-statusline/commit/80a832d76e6bef693d65875c565a2886eee36ae3) docs(changelog): task bullet for fix/bars-survive-narrow
 
