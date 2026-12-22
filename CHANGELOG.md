@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Changed
+
+- The `compact` slot counts down: its number is the percentage left until auto-compact fires, the same figure as Claude Code's own indicator; the bar, ring and colour still fill and redden towards compaction (`fix/compact-percent-left`)
+
 ## [3.7.0] - 2026-12-21
 
 ### Added
