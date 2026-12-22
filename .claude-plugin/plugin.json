@@ -1,6 +1,6 @@
 {
   "name": "claude-statusline",
-  "version": "3.6.3",
+  "version": "3.6.3+179",
   "description": "Configurable Claude Code status line with native limits, Fable usage, system health, terminal-width fitting, a usage guard, and cross-platform renderers.",
   "author": {
     "name": "Luke Zautke",
