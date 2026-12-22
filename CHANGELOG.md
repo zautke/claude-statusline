@@ -16,6 +16,16 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 203 · [0535bfc](https://github.com/zautke/claude-statusline/commit/0535bfca6d030e111c6e9833c5f9fc4ef587e25f) docs(changelog): correct 3.7.0 to 3.7.2 entries
   - 204 · [0e12a8d](https://github.com/zautke/claude-statusline/commit/0e12a8d6aa75263b0d5c57ea130d6ae9f53c3a2b) feat(guard): compact guard freezes, instructs or runs a script before auto-compact
   - 205 · [8e0fcc5](https://github.com/zautke/claude-statusline/commit/8e0fcc5614c1b75c7754f127494c39187327409f) feat(statusline): compact label names the token count where auto-compact fires
+  - 207 · [3f81102](https://github.com/zautke/claude-statusline/commit/3f81102e1049b9ea7a5664c0014df3a29b049009) test(statusline): the compact gauge shares the hue scale of the others, reversed
+  - 208 · [fa20f58](https://github.com/zautke/claude-statusline/commit/fa20f581d8f94638221cd352c5811230c3423cb8) fix(guard): resume check judges the wish to go on, not its form; overlapping calls wait
+
+### Removed
+
+- `usage_guard.resume_confidence`: the resume check no longer scores itself, its verdict decides; the key is ignored (`feat/compact-guard-and-label`)
+
+### Fixed
+
+- A reply that says to go on resumes a paused session whatever else it holds. The check demanded that it acknowledge the pause and took an added task or condition as doubt, which held back one such reply in three (`feat/compact-guard-and-label`)
 
 ## [3.7.2] - 2026-12-21
 
