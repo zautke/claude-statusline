@@ -36,7 +36,7 @@ valid_config() {
     ((.labels//{})|to_entries|all(.value|type=="string")) and
     ((.widths//{})|to_entries|all(.value|type=="number" and floor==. and .>=1 and .<=128)) and
     ((.fit|if .==null then {} else . end)|type=="object") and
-    ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 5 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
+    ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 3 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
     ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and
     ((.resets|if .==null then true else . end)|type=="boolean") and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
     ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_word","compact_no_count","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
@@ -65,7 +65,7 @@ fit_reserve=$(get_cfg '.fit.reserve' '0')
 # ponytail: lab code points and a stored grey; the release font's block and a grey computed from the terminal
 # background replace both (kb: claude-statusline radial indicators laboratory ledger).
 indicator_style=$(get_cfg '.style' '"bar"'); ring_grey=$(get_cfg '.ring.grey' '76')
-min_bar_cells=$(get_cfg '.fit.min_bar_cells' '5')
+min_bar_cells=$(get_cfg '.fit.min_bar_cells' '3')
 # Reset-time mode: off | clock | countdown. No jq // on .resets: it treats false as absent.
 resets_mode=clock; [[ -n "$cfg" ]]&&resets_mode=$(jq -r 'if .resets==false then "off" else (.resets_format // "clock") end' "$cfg")
 
@@ -124,8 +124,8 @@ live_cols=; if [[ -n $claude_pid && -z ${CLAUDE_STATUSLINE_NO_LIVE_COLS:-} ]]; t
 input=$(cat)
 # Timing trace, enabled by touching $cache_dir/trace: when each render started and what width it saw.
 [[ -e $cache_dir/trace ]] && printf '%s render COLUMNS=%s live=%s\n' "$(date +%s.%N)" "${COLUMNS:-}" "${live_cols:-}" >>"$cache_dir/trace"
-if [[ -n ${NO_COLOR:-} ]]; then reset= model_color= label_color= sep_color= value_color= empty_color=
-else reset=$'\033[0m'; model_color=$'\033[1;38;5;75m'; label_color=$'\033[38;5;240m'; sep_color=$'\033[38;5;237m'; value_color=$'\033[38;5;243m'; empty_color=$'\033[38;5;59m'; fi
+if [[ -n ${NO_COLOR:-} ]]; then reset= model_color= label_color= sep_color= value_color=
+else reset=$'\033[0m'; model_color=$'\033[1;38;5;75m'; label_color=$'\033[38;5;240m'; sep_color=$'\033[38;5;237m'; value_color=$'\033[38;5;243m'; fi
 # Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 link5= link7= link_close=; _d=${config_dir%/} _q=-
@@ -164,9 +164,10 @@ heat_rgb() { local pos=$1 p2; if ((pos<=50)); then r=$((40+180*pos/50)) g=$((170
 pct_text() { local p=${2:-$1} r g b; heat_rgb "$1"; if [[ -n ${NO_COLOR:-} ]]; then PCT="$p%"; else printf -v PCT '\033[38;2;%d;%d;%dm%d%%%s' "$r" "$g" "$b" "$p" "$reset"; fi; }
 # Fit state: bars_off=1 drops every bar; scale_num/scale_den shrink configured widths uniformly.
 bars_off=0 scale_num=1 scale_den=1
+EIGHTHS=('' ▏ ▎ ▍ ▌ ▋ ▊ ▉)
 # $3, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
 bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the fit loop.
-  local pct=$1 width=$2 heat=${3:-} full i pos r g b cell
+  local pct=$1 width=$2 heat=${3:-} full i n pos hue r g b cell
   BAR=; ((bars_off))&&return
   width=$((width*scale_num/scale_den)); ((width<1))&&width=1
   ((pct<0))&&pct=0; ((pct>100))&&pct=100
@@ -183,14 +184,21 @@ bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the 
     else BAR=$'\033[38;2;'"${grey}m$rem"$'\033[38;2;'"${hue}m$arc$reset"; fi
     return
   fi
-  # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
-  full=$(((pct*width+50)/100)); ((pct>0&&full==0))&&full=1
-  BAR='['
-  for ((i=0;i<full;i++)); do
+  # Eighths of a cell. The partial cell and the track share one background, so nothing shows between them. Any use at
+  # all draws a sliver, and only 100% fills the bar. Without colour the track is drawn as ░.
+  n=$(((pct*width*8+50)/100)); ((pct>0&&n==0))&&n=1; ((pct<100&&n>=width*8))&&n=$((width*8-1))
+  full=$((n/8)); cell=${EIGHTHS[n%8]}
+  if [[ -n ${NO_COLOR:-} ]]; then
+    for ((i=0;i<full;i++)); do BAR+='█'; done; BAR+=$cell
+    for ((i=full+(n%8>0);i<width;i++)); do BAR+='░'; done; return
+  fi
+  BAR=$'\033[48;2;'"$ring_grey;$ring_grey;${ring_grey}m"
+  for ((i=0;i<full+(n%8>0);i++)); do
     pos=${heat:-$((i*100/width))}; heat_rgb "$pos"
-    if [[ -n ${NO_COLOR:-} ]]; then BAR+='█'; else printf -v cell '\033[38;2;%d;%d;%dm█' "$r" "$g" "$b"; BAR+=$cell; fi
+    printf -v hue '\033[38;2;%d;%d;%dm' "$r" "$g" "$b"
+    if ((i<full)); then BAR+="${hue}█"; else BAR+=$hue$cell; fi
   done
-  ((full<width))&&BAR+=$empty_color; for ((i=full;i<width;i++)); do BAR+='░'; done; BAR+="$reset]"
+  for ((;i<width;i++)); do BAR+=' '; done; BAR+=$reset
 }
 # Display cells of a string: strip SGR, count characters, then add one more cell for each East Asian Wide or emoji
 # code point (user labels, model names, and paths may carry them). Pure bash; the wide scan only runs on exotic text.
@@ -442,6 +450,14 @@ fi
 if ((total>0)); then
   shrink_layout flat&&{ pad_rows; emit; }
   ((fit_rows>=2))&&shrink_layout stacked&&{ pad_rows; emit; }
+fi
+# Stage 2b: the words of the compact label go before any bar does.
+if ((total>0)); then
+  for step in compact_int compact_word compact_no_count; do
+    [[ " $ladder " == *" $step "* ]]||continue
+    F+="$step "; shrink_layout flat&&{ pad_rows; emit; }
+  done
+  F=" "
 fi
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
 if ((fit_rows>=2&&total>0)); then

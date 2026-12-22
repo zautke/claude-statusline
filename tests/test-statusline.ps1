@@ -55,7 +55,8 @@ function Assert-Fit([string]$label, [string]$out, [int]$budget) {
     $rows = Get-Rows $out
     if ($rows.Count -eq 2 -and (Get-Cells $rows[0]) -ne (Get-Cells $rows[1])) { Fail "${label}: stacked rows differ in width" }
 }
-function Get-Bracket([string]$s, [string]$after) { $i = $s.IndexOf($after); if ($i -lt 0) { return $null }; $rest = $s.Substring($i + $after.Length); return $rest.Substring(0, $rest.IndexOf(']')) }
+# A bar without colour is the text between its label and the next space.
+function Get-Bar([string]$s, [string]$after) { $i = $s.IndexOf($after); if ($i -lt 0) { return $null }; $rest = $s.Substring($i + $after.Length); return $rest.Substring(0, $rest.IndexOf(' ')) }
 
 try {
     Set-Config '{"segments":["five_hour","fable","seven_day"],"labels":{"five_hour":"five","fable":"story","seven_day":"week"},"widths":{"five_hour":3,"fable":5,"seven_day":4}}'
@@ -63,13 +64,13 @@ try {
     $script:payload = '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":25,"total_input_tokens":50400,"total_output_tokens":700,"context_window_size":200000},"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":1794435180},"seven_day":{"used_percentage":30,"resets_at":1794794400}}}'
     $plain = Invoke-Renderer
 
-    if ($plain -notlike '*five `[*') { Fail 'missing custom five-hour label' }
-    if ($plain -notlike '*story `[*') { Fail 'missing Fable segment' }
-    if ($plain -notlike '*week `[*') { Fail 'missing custom seven-day label' }
-    if ($plain -like '*ctx `[*') { Fail 'hidden context segment rendered' }
-    if ((Get-Bracket $plain 'five [').Length -ne 3) { Fail "five-hour width mismatch: $((Get-Bracket $plain 'five [').Length)" }
-    if ((Get-Bracket $plain 'story [').Length -ne 5) { Fail 'Fable width mismatch' }
-    if ((Get-Bracket $plain 'week [').Length -ne 4) { Fail 'seven-day width mismatch' }
+    if ($plain -notlike '*five ▋░░*') { Fail 'missing custom five-hour label' }
+    if ($plain -notlike '*story ██▏░░*') { Fail 'missing Fable segment' }
+    if ($plain -notlike '*week █▎░░*') { Fail 'missing custom seven-day label' }
+    if ($plain -like '*ctx *') { Fail 'hidden context segment rendered' }
+    if ((Get-Bar $plain 'five ').Length -ne 3) { Fail "five-hour width mismatch: $((Get-Bar $plain 'five ').Length)" }
+    if ((Get-Bar $plain 'story ').Length -ne 5) { Fail 'Fable width mismatch' }
+    if ((Get-Bar $plain 'week ').Length -ne 4) { Fail 'seven-day width mismatch' }
     if ($plain -notlike '*five*story*week*') { Fail 'segment order mismatch' }
 
     Set-Config '{bad json'
@@ -87,7 +88,7 @@ try {
     if ((Get-Rows $stk).Count -ne 2) { Fail "expected stacked layout, got $((Get-Rows $stk).Count) rows" }
     Assert-Fit 'stacked' $stk ($fullCells - 10)
     $r1, $r2 = Get-Rows $stk
-    if ($r1 -notlike '*ctx `[░░░░░░░░░░░░`]*' -and $r1 -notlike '*ctx `[███░░░░░░░░░`]*') { Fail "stacked top row lost full ctx bar: $r1" }
+    if ($r1 -notlike '*ctx ░░░░░░░░░░░░*' -and $r1 -notlike '*ctx ███░░░░░░░░░*') { Fail "stacked top row lost full ctx bar: $r1" }
     if ($r1.IndexOf('●') -ne $r2.IndexOf('●')) { Fail 'separator misaligned between rows' }
     if ($r2 -notlike '*51.1K/200K (25%)*') { Fail "stacked bottom row lost ctx values: $r2" }
     # The ctx count is Claude Code's own: input (with cache reads and writes) plus the last response's output, in K.
@@ -106,22 +107,22 @@ try {
     $shr = Render ($stkCells - 6 + $margin)
     Assert-Fit 'shrink' $shr ($stkCells - 6)
     if ((Get-Cells (Get-Rows $shr)[0]) -ne ($stkCells - 6)) { Fail 'shrunk rows not padded to budget' }
-    $ctxbar = Get-Bracket $shr 'ctx ['
-    if ($ctxbar.Length -ge 12 -or $ctxbar.Length -lt 5) { Fail "ctx bar not shrunk into range: $($ctxbar.Length)" }
+    $ctxbar = Get-Bar $shr 'ctx '
+    if ($ctxbar.Length -ge 12 -or $ctxbar.Length -lt 3) { Fail "ctx bar not shrunk into range: $($ctxbar.Length)" }
     $lad = Render 90
     Assert-Fit 'ladder90' $lad (90 - $margin)
-    if ((Get-Rows $lad).Count -ne 2 -or $lad -notlike '*`[*') { Fail "bars dropped at 90 despite two rows: $lad" }
-    if ((Get-Bracket $lad 'five [').Length -lt 5 -and (Get-Bracket $lad '5h [').Length -lt 5) { Fail 'bar below floor at 90' }
+    if ((Get-Rows $lad).Count -ne 2 -or $lad -notlike '*█*') { Fail "bars dropped at 90 despite two rows: $lad" }
+    if ((Get-Bar $lad 'five ').Length -lt 3 -and (Get-Bar $lad '5h ').Length -lt 3) { Fail 'bar below floor at 90' }
     if (-not ((Get-Rows $lad)[0].StartsWith([char]0x2800) -or (Get-Rows $lad)[1].StartsWith([char]0x2800))) { Fail 'row leading pad is plain whitespace (Claude Code trims it)' }
     Set-Config '{bad json'
     $lad60 = Render 60
     Assert-Fit 'ladder60' $lad60 (60 - $margin)
-    if ($lad60 -like '*`[*' -or $lad60 -like '*(*') { Fail "bars or parentheses survived at 60 single-row: $lad60" }
+    if ($lad60 -like '*█*' -or $lad60 -like '*(*') { Fail "bars or parentheses survived at 60 single-row: $lad60" }
     if ($lad60 -notlike '*25%*') { Fail "ctx percentage dropped at 60: $lad60" }
     if (($lad60 -notlike '*30%*' -or $lad60 -notlike '*20%*') -and $lad60 -like '*42%*') { Fail "ladder order violated at 60: $lad60" }
-    Set-Config '{"widths":{"fable":3},"fit":{"rows":1}}'
-    $small = Render ($fullCells - 9 - 20 + $margin)
-    if ($small -notlike '*ctx `[*') { Fail "sub-floor bar blocked shrinking: $small" }
+    Set-Config '{"widths":{"fable":2},"fit":{"rows":1}}'
+    $small = Render ($fullCells - 10 - 20 + $margin)
+    if ($small -notlike '*ctx █*') { Fail "sub-floor bar blocked shrinking: $small" }
     Set-Config '{"labels":{"five_hour":"五時間"},"fit":{"rows":1}}'
     $wideCjk = Render 120
     if ((Get-Cells $wideCjk) -gt (120 - $margin)) { Fail "wide label overflowed by display width: $(Get-Cells $wideCjk)" }
@@ -177,7 +178,7 @@ try {
         if ($slot -eq '5h') { return "↻$h12" }
         return '↻' + $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa[[int]$t.DayOfWeek] + $t.ToString('dd|', $ic) + $h12
     }
-    $B5 = '5h [██░░░░░░░░░░] (20%)'; $B7 = '7d [████░░░░░░░░] (30%)'; $cd = '"resets_format":"countdown"'
+    $B5 = '5h ██▍░░░░░░░░░ (20%)'; $B7 = '7d ███▋░░░░░░░░ (30%)'; $cd = '"resets_format":"countdown"'
     $fix = Pay 1794435180 1794794400
     Want 'countdown' (Rr $cd $fix) "$B5 ↻2h13m ● $B7 ↻4d6h"
     $clockLine = "$B5 $(Clock 1794435180 '5h') ● $B7 $(Clock 1794794400 '7d')"
@@ -222,7 +223,7 @@ try {
     if (-not $col.Contains("$V↻2h13m$Z") -or -not $col.Contains("$V↻4d6h$Z")) { Fail "resets colour: value SGR missing: $($col -replace [char]27, '\e')" }
     # The whole coloured line, byte for byte; the sh twin asserts the same literal (model colour, bar gradient, SGR order).
     $E = [char]27
-    Want 'colour-line' ($col -replace [char]27, '\e') ("${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;5;59m░░░░░░░░░░${E}[0m] (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m [${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m█${E}[38;5;59m░░░░░░░░${E}[0m] (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h${E}[0m" -replace [char]27, '\e')
+    Want 'colour-line' ($col -replace [char]27, '\e') ("${E}[1;38;5;75mClaude${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m5h${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m▍         ${E}[0m (${E}[38;2;112;166;36m20%${E}[0m) ${E}[38;5;243m↻2h13m${E}[0m${E}[38;5;237m ● ${E}[0m${E}[38;5;240m7d${E}[0m ${E}[48;2;76;76;76m${E}[38;2;40;170;60m█${E}[38;2;68;169;51m█${E}[38;2;97;167;41m█${E}[38;2;130;165;30m▋        ${E}[0m (${E}[38;2;148;164;24m30%${E}[0m) ${E}[38;5;243m↻4d6h${E}[0m" -replace [char]27, '\e')
 
     # ---- exclusion ladder map. Segments pinned (no /tmp) so every machine renders the same stages. ----
     $order = @('resets', 'disk_label','ctx_int', 'no_parens', 'disk_int', 'ctx_no_total', 'no_free', 'fable_short', 'disk_value', 'ctx_no_used', 'fable_label', 'fable_segment', 'seven_label', 'five_label', 'ctx_label', 'seven_segment', 'five_segment')
@@ -235,7 +236,7 @@ try {
     # first dot (no space), so ' ● ' would shift the fields; '●' keeps column 4 the disk on both rows. The disk bar's
     # fill is masked as well, since a free-space change can move its percentage.
     function Mask-Disk([string]$s) {
-        (@($s -split "`n" | ForEach-Object { $seg = $_ -split '●'; if ($seg.Count -ge 4) { $seg[3] = $seg[3] -replace $DISK_SEGMENT_NUMBER_INTEGER_WITH_OPTIONAL_ONE_DECIMAL, 'N' -replace '[█░]+', 'B' }; $seg -join '●' }) -join "`n")
+        (@($s -split "`n" | ForEach-Object { $seg = $_ -split '●'; if ($seg.Count -ge 4) { $seg[3] = $seg[3] -replace $DISK_SEGMENT_NUMBER_INTEGER_WITH_OPTIONAL_ONE_DECIMAL, 'N' -replace '[█▉▊▋▌▍▎▏░]+ *', 'B ' }; $seg -join '●' }) -join "`n")
     }
     $base = Floor @()
     $m = [regex]::Match($base, $DISK_FREE_ONE_DECIMAL_THEN_UNIT_THEN_SPACE_FREE)
@@ -332,7 +333,7 @@ try {
         if (-not $dm.Success) { Fail "mask self-check ${cols}: no disk value: $dr" }
         $dv = $dm.Groups[1].Value; $du = $dm.Groups[2].Value; $dw = $dv.Substring(0, $dv.Length - 1) + (([int][string]$dv[-1] + 1) % 10)
         if ($cols -ne 400 -and ((Get-Rows $dr).Count -ne 2 -or -not (Get-Rows $dr)[1].Contains("$($dv)$($du) free"))) { Fail "mask self-check ${cols}: not stacked with disk on the values row: $dr" }
-        $dmut = ([regex]'disk \[█').Replace($dr.Replace("$($dv)$($du) free", "$($dw)$($du) free"), 'disk [░', 1)
+        $dmut = ([regex]'disk █').Replace($dr.Replace("$($dv)$($du) free", "$($dw)$($du) free"), 'disk ░', 1)
         if ($dmut -ceq $dr -or -not $dr.Contains('(20%)')) { Fail "mask self-check ${cols}: mutation did not apply" }
         if ((Mask-Disk $dr) -cne (Mask-Disk $dmut)) { Fail "mask self-check ${cols}: free-space change not masked:`n$(Mask-Disk $dr)`n$(Mask-Disk $dmut)" }
         if ((Mask-Disk $dr) -ceq (Mask-Disk $dr.Replace('(20%)', '(21%)'))) { Fail "mask self-check ${cols}: masked the 5h value" }
@@ -344,7 +345,7 @@ try {
         if (((Strip $a) -match '[23]0%' -and -not $a.Contains("${O}id=bsl-")) -or $b.Contains("$E]8")) { Fail "link fit ${cols}: linked/unlinked control failed" }
         if ((Mask-Disk (Strip $a)) -cne (Mask-Disk (Strip $b))) { Fail "link fit ${cols}: drawn text differs:`n$(Strip $a)`n$(Strip $b)" }
         $sb = Strip $b
-        $saw += if ($cols -eq 400) { 'W' } elseif ($sb.Contains('[') -and (Get-Rows $sb).Count -eq 2 -and -not $sb.Contains('(')) { 'L' } elseif ($sb.Contains('[')) { 'S' } else { 'B' }
+        $saw += if ($cols -eq 400) { 'W' } elseif ($sb.Contains('█') -and (Get-Rows $sb).Count -eq 2 -and -not $sb.Contains('(')) { 'L' } elseif ($sb.Contains('█')) { 'S' } else { 'B' }
     }
     if ($saw -notlike 'W*S*L*B') { Fail "link fit: stages not all covered (W wide, S shrink, L ladder, B bars off/floor): $saw" }
     # Negatives: each condition alone removes every link (PASS = a normal render with no OSC 8 at all).
@@ -395,7 +396,7 @@ try {
 
     $c['fetched_at'] = 1; ($c | ConvertTo-Json -Compress) | Set-Content -LiteralPath $Fable
     $stale = Invoke-Renderer
-    if ($stale -notlike '*Fable `[*(n/a)*') { Fail "missing unavailable Fable bar: $stale" }
+    if ($stale -notlike '*Fable ░*(n/a)*') { Fail "missing unavailable Fable bar: $stale" }
     'ok'
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $Tmp -ErrorAction SilentlyContinue

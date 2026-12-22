@@ -44,7 +44,7 @@ $fableWidth = 12
 $fableRefreshSeconds = 600
 $fableMaxStale = 86400
 $fitReserve = 0
-$minBarCells = 5
+$minBarCells = 3
 $configPath = Join-Path $configDir 'statusline.json'
 if (Test-Path -LiteralPath $configPath) {
     try {
@@ -86,7 +86,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($cfg.fit.min_bar_cells) { $minBarCells = [int]$cfg.fit.min_bar_cells }
         if ($cfg.fable.refresh_seconds) { $fableRefreshSeconds = [int64]$cfg.fable.refresh_seconds }
         if ($cfg.fable.max_stale_seconds) { $fableMaxStale = [int64]$cfg.fable.max_stale_seconds }
-    } catch { $cfg = $null; $fableModel = 'Fable'; $fableLabel = 'Fable'; $fableWidth = 12; $fitReserve = 0; $minBarCells = 5; $fableRefreshSeconds = 600; $fableMaxStale = 86400 }
+    } catch { $cfg = $null; $fableModel = 'Fable'; $fableLabel = 'Fable'; $fableWidth = 12; $fitReserve = 0; $minBarCells = 3; $fableRefreshSeconds = 600; $fableMaxStale = 86400 }
 }
 # Reset-time mode: off | clock | countdown.
 $resetsMode = 'clock'
@@ -196,10 +196,10 @@ $C_MODEL = "$ESC[1;38;5;75m"            # bold blue, as the Bash renderer
 $C_LABEL = "$ESC[38;5;240m"             # dim gray labels
 $C_SEP   = "$ESC[38;5;237m"             # separator pipe
 $C_VAL   = "$ESC[38;5;243m"             # dim value text
-$C_EMPTY = "$ESC[38;5;59m"              # medium gray empty cells
+$C_TRACK = "$ESC[48;2;76;76;76m"         # grey track behind a bar, the grey of the Bash renderer's rings
 # NO_COLOR (https://no-color.org): plain text, as in the Bash renderer.
 $noColor = [bool]$env:NO_COLOR
-if ($noColor) { $R = ''; $C_MODEL = ''; $C_LABEL = ''; $C_SEP = ''; $C_VAL = ''; $C_EMPTY = '' }
+if ($noColor) { $R = ''; $C_MODEL = ''; $C_LABEL = ''; $C_SEP = ''; $C_VAL = '' }
 # Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 $id = ConvertFrom-StringData (Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/identity.env'))
@@ -246,20 +246,20 @@ function Format-Bytes([long]$b) {
 # $heat, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
 function Get-Bar([int]$pct, [int]$width = 20, [int]$heat = -1) {
     $pct = [math]::Max(0, [math]::Min(100, $pct))
-    # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
-    $full = [int][math]::Floor(($pct * $width + 50) / 100)
-    if ($pct -gt 0 -and $full -eq 0) { $full = 1 }
-    $out = "["
-    for ($i = 0; $i -lt $full; $i++) {
+    # Eighths of a cell. The partial cell and the track share one background, so nothing shows between them. Any use at
+    # all draws a sliver, and only 100% fills the bar. Without colour the track is drawn as ░.
+    $n = [int][math]::Floor(($pct * $width * 8 + 50) / 100)
+    if ($pct -gt 0 -and $n -eq 0) { $n = 1 }
+    if ($pct -lt 100 -and $n -ge $width * 8) { $n = $width * 8 - 1 }
+    $full = [int][math]::Floor($n / 8); $part = ('', '▏', '▎', '▍', '▌', '▋', '▊', '▉')[$n % 8]
+    $drawn = $full + [int]($part -ne '')
+    if ($noColor) { return ('█' * $full) + $part + ('░' * ($width - $drawn)) }
+    $out = $C_TRACK
+    for ($i = 0; $i -lt $drawn; $i++) {
         $pos = if ($heat -ge 0) { $heat } else { [int][math]::Floor($i * 100 / $width) }
-        $out += "$(Get-CellColor $pos)█"
+        $out += "$(Get-CellColor $pos)$($i -lt $full ? '█' : $part)"
     }
-    if ($full -lt $width) {
-        $out += $C_EMPTY
-        $out += '░' * ($width - $full)
-    }
-    $out += "${R}]"
-    return $out
+    return $out + (' ' * ($width - $drawn)) + $R
 }
 
 function Get-Sep { return "${C_SEP} ● ${R}" }
@@ -576,6 +576,14 @@ function Shrink-Layout([string]$layout) {
 if ($total -gt 0) {
     if (Shrink-Layout 'flat') { Pad-Rows; Emit }
     if ($fitRows -ge 2 -and (Shrink-Layout 'stacked')) { Pad-Rows; Emit }
+}
+# Stage 2b: the words of the compact label go before any bar does.
+if ($total -gt 0) {
+    foreach ($step in 'compact_int', 'compact_word', 'compact_no_count') {
+        if ($step -notin $ladder) { continue }
+        $script:F[$step] = $true; if (Shrink-Layout 'flat') { Pad-Rows; Emit }
+    }
+    $script:F = @{}
 }
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
 if ($fitRows -ge 2 -and $total -gt 0) {

@@ -5,7 +5,7 @@
   "resets": true,
   "resets_format": "clock",
   "displayCompactionWhenAutoIsOff": true,
-  "fit": {"reserve": 0, "min_bar_cells": 5, "rows": 1,
+  "fit": {"reserve": 0, "min_bar_cells": 3, "rows": 1,
           "ladder": ["compact_int", "compact_word", "compact_no_count", "resets", "disk_label", "compact_short", "ctx_int", "no_parens", "disk_int", "ctx_no_total", "no_free", "fable_short", "disk_value", "ctx_no_used", "fable_label", "fable_segment", "seven_label", "five_label", "ctx_label", "compact_label", "compact_segment", "seven_segment", "five_segment"]},
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
   "usage_guard": {"enabled": true, "inject": true,

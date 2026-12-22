@@ -51,7 +51,7 @@ KEYS
   widths             bar length per segment, 1-128
   fit.rows           1, or 2 for two aligned rows before shrinking
   fit.reserve        cells held back from the terminal width, 0-200
-  fit.min_bar_cells  smallest bar before bars drop, 1-128
+  fit.min_bar_cells  smallest bar before bars drop, 1-128 (default 3; a cell shows eighths)
   fit.ladder         what to drop, in order, when the line is too long: compact_int compact_word compact_no_count resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment
   displayCompactionWhenAutoIsOff  true (default): the compact slot reads (OFF) while Claude Code's auto-compact is off; false: it is hidden then
   fable, resets, resets_format, usage_guard, compact_guard: see those topics.
