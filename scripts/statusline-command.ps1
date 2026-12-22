@@ -425,12 +425,15 @@ else {
     }
 }
 # The plugin's mod knows the token count where compaction fires (autoCompactThreshold) and leaves it in the cache, one
-# file per session. Without it (an older Claude Code, a session just started) the count is worked out below.
-if ($compactOn -and $j.session_id -match $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY) {
+# file per session, or "off". That is the session's live state, so it beats the settings files above (/config, managed
+# settings and --settings do not show there). Without it (an older Claude Code, a session just started) the count is
+# worked out below.
+if ($j.session_id -match $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY) {
     $handed = Join-Path $cacheRoot "claude-statusline/compact/$($j.session_id)"
     if (Test-Path -LiteralPath $handed) {
         $text = "$(Get-Content -LiteralPath $handed -Raw)".Trim()
-        if ($text -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { [void][long]::TryParse($text, [ref]$trigger) }
+        if ($text -ceq 'off') { $compactOn = $false }
+        elseif ($text -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [long]::TryParse($text, [ref]$trigger) -and $trigger -gt 0) { $compactOn = $true }
     }
 }
 $reported = $trigger # the only count the label prints: a worked-out one can be far off while little is used

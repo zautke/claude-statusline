@@ -7,6 +7,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Fixed
+
+- The `compact` slot follows the session's live auto-compact state, which Claude Code reports, instead of only the settings files: `OFF` or the countdown is right after a change in `/config`, with managed settings and with `--settings` (`fix/compact-live-state`)
+
 ## [3.7.6] - 2026-12-22
 
 ### Added

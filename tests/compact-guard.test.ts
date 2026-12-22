@@ -63,7 +63,8 @@ test('the percentage left counts output tokens and rounds as Claude Code does', 
   expect(at(64703, 4).left).toBe(3)
   expect(at(70000, 0).left).toBe(0)
   expect(reading({ window: 1e6, breakdown: { autoCompactThreshold: 67000, apiUsage: null } } as any)).toEqual({ threshold: 67000 })
-  expect(reading({ tokens: 5, window: 1e6, breakdown: { isAutoCompactEnabled: false } } as any)).toEqual({})
+  expect(reading({ tokens: 5, window: 1e6, breakdown: { isAutoCompactEnabled: false } } as any)).toEqual({ isOff: true })
+  expect(reading({ tokens: 5, window: 1e6, breakdown: {} } as any)).toEqual({})
 })
 
 test('the threshold is handed to the status line, updated, and removed at the end', async ($, on) => {
@@ -75,7 +76,7 @@ test('the threshold is handed to the status line, updated, and removed at the en
   expect(w.files[FILE]).toBe('367000')
   w.threshold = undefined
   await measure($, w)
-  expect(w.files[FILE]).toBe('')
+  expect(w.files[FILE]).toBe('off')
   await $.session.end({ reason: 'other' })
   expect(FILE in w.files).toBe(false)
 })

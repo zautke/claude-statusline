@@ -148,10 +148,11 @@ const pauseRules = () => compact.rules.filter((r) => r.action === 'pause')
 // auto-compact is off. ponytail: a killed session leaves its few bytes behind; sweep the folder if that ever adds up.
 async function handOver($) {
   const file = `${cacheDir}/${await $.session.id()}`
-  const next = `${file}\n${room.threshold ?? ''}`
+  const text = room.isOff ? 'off' : String(room.threshold ?? '')
+  const next = `${file}\n${text}`
   if (!cacheDir || handed === next) return
   handed = next
-  await $.fs.write(file, String(room.threshold ?? ''))
+  await $.fs.write(file, text)
 }
 
 function runScript($, rule, sessionId) {
