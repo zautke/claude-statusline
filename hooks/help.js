@@ -18,6 +18,7 @@ TOPICS
   config    statusline.json: segments, labels, widths, fitting
   resets    5h/7d reset times: /statusline-resets, ctrl+x r, click
   guard     usage guard: 5h usage in context, note and pause rules
+  compact   compact guard: act on the context left before auto-compact
   fable     Fable usage segment and its credentials
 SEE ALSO
   /statusline-resets   skill configure-statusline`,
@@ -46,14 +47,14 @@ FILE
   \${CLAUDE_CONFIG_DIR:-~/.claude}/statusline.json. Start from the plugin's statusline.example.json; with no file, defaults apply.
 KEYS
   segments           order and visibility: model profile cwd context compact disk tmp five_hour seven_day fable
-  labels             text per segment, e.g. {"five_hour": "5h"}
+  labels             text per segment, e.g. {"five_hour": "5h"}; one for compact replaces "left before compact @ 367.0K"
   widths             bar length per segment, 1-128
   fit.rows           1, or 2 for two aligned rows before shrinking
   fit.reserve        cells held back from the terminal width, 0-200
   fit.min_bar_cells  smallest bar before bars drop, 1-128
-  fit.ladder         what to drop, in order, when the line is too long: resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment
+  fit.ladder         what to drop, in order, when the line is too long: compact_int compact_no_count compact_word resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment
   displayCompactionWhenAutoIsOff  true (default): the compact slot reads (OFF) while Claude Code's auto-compact is off; false: it is hidden then
-  fable, resets, resets_format, usage_guard: see those topics.
+  fable, resets, resets_format, usage_guard, compact_guard: see those topics.
 EDITING
   Ask the configure-statusline skill ("show Fable usage", "fit my split pane"), or edit the file. An invalid file is refused with the exact error; an unknown ladder step rejects the config.`,
 
@@ -84,7 +85,7 @@ DESCRIPTION
     [usage] 5h 62% (resets 18:40, 2h05m left) · 7d 41%
   At a pause rule every tool call in every agent (main, subagents, background, workflow) is refused with an order to report and stop, and a line pinned under the prompt says so. A main agent that keeps calling tools has its turn aborted on its third request.
 RESUME
-  A small model (resume_model, default haiku) judges each prompt you type while paused. Only a plain "go on despite the pause" at confidence resume_confidence or more resumes: "I've seen the pause, continue with the PR". A question, a new task that ignores the pause, hedged or conditional wording, and anything unclear are held back, never sent, and you see the verdict; doubt keeps the pause. Slash commands are always held. With no verdict (API error, time-out, rate limit), a prompt starting with resume, continue or override resumes instead. That rule and lower ones stay quiet until the 5h window resets. An agent's notification still reaches the model, but tools stay refused.
+  A small model (resume_model, default haiku) judges each prompt you type while paused. Say in any words that work should go on, and it does: "continue", "do it", "continue, and fix the tests first". You need not mention the pause. A question, a task on its own, "not yet" and "continue tomorrow" are held back, never sent, and you see why. Slash commands are held. With no verdict (API error, time-out, rate limit), a prompt starting with resume, continue or override resumes instead. That rule and lower ones stay quiet until the 5h window resets. An agent's notification still reaches the model, but tools stay refused.
 CONFIG
   "usage_guard": {"enabled": true, "inject": true, "rules": [
     {"at": 70, "action": "note", "message": "Prefer cheap steps."},
@@ -93,9 +94,29 @@ CONFIG
   inject    add the [usage] line to each prompt
   rules     at: 5h usage %, above 0 and up to 100; action: note | pause; message: what a note tells the model
   resume_model       model that judges prompts during a pause (default haiku)
-  resume_confidence  least confidence for "continue" to resume (default 0.9)
   resume_words       fallback with no verdict (default resume, continue, override)
   Without the key: one rule, pause at 85%. A key that cannot be read falls back to that default, never to off. Read at each prompt.
+REQUIRES
+  Claude Code 2.1.345 or later.`,
+
+  compact: `NAME
+  compact guard - act before auto-compact replaces the conversation with a summary
+DESCRIPTION
+  Rules on the percentage left until auto-compact, the number in the compact slot. Default: pause at 7%.
+ACTIONS
+  pause      the usage guard's freeze: every tool call in every agent is refused, each is told to report and stop, and only a plain go-ahead resumes (see guard). /compact, /clear and /autocompact still run, and end the freeze once there is room again. If one large result jumps past the rule straight to auto-compact, that compaction is skipped and work freezes instead.
+  directive  message reaches the main agent after its next tool call, or with your next prompt; work goes on.
+  script     run is started once, with JSON on stdin: event, at, percent_left, tokens, threshold, session_id. Work goes on; a failure is shown.
+CONFIG
+  "compact_guard": {"enabled": true, "rules": [
+    {"at": 20, "action": "directive", "message": "Write the handoff."},
+    {"at": 10, "action": "script", "run": ["uv", "run", "~/save.py"]},
+    {"at": 7, "action": "pause"}]}
+  enabled   false turns it off, and lifts a pause in progress
+  rules     at: % left, above 0 and up to 100; run: a program path, or a list with its arguments (no shell; ~/ is your home)
+  A rule fires once, then again after there was room. resume_model and resume_words come from usage_guard. Without the key, or when it cannot be read: pause at 7%.
+LIMITS
+  Watches the main conversation, not subagents' own contexts. Does nothing while auto-compact is off. A resumed session is watched from its first response.
 REQUIRES
   Claude Code 2.1.345 or later.`,
 

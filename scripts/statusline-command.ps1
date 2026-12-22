@@ -50,7 +50,7 @@ if (Test-Path -LiteralPath $configPath) {
     try {
         $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
         # All-or-nothing, as in the Bash renderer: any invalid fit field rejects the whole file.
-        $knownLadder = @('resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
+        $knownLadder = @('compact_int','compact_no_count','compact_word','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
         function Test-Int($v) { return ($v -is [int] -or $v -is [long]) }
         if ($null -ne $cfg.fit) {
             if ($cfg.fit -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid fit' }
@@ -92,7 +92,7 @@ if (Test-Path -LiteralPath $configPath) {
 $resetsMode = 'clock'
 if ($cfg) { if ($cfg.resets -eq $false) { $resetsMode = 'off' } elseif ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format } }
 # Labels, bar widths and segment order, as in the Bash renderer ($cfg is $null when the file is absent or invalid).
-$L = @{ context = 'ctx'; compact = 'compact'; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
+$L = @{ context = 'ctx'; compact = ''; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
 $Wd = @{ context = 12; compact = 12; disk = 12; tmp = 15; five_hour = 12; seven_day = 12; fable = 12 }
 $segList = @('model', 'profile', 'cwd', 'context', 'compact', 'disk', 'tmp', 'five_hour', 'seven_day', 'fable')
 if ($cfg) {
@@ -332,7 +332,7 @@ if ($null -ne $usedPct -and $ctxSize -gt 0) {
 # and the number show 100 minus it, as Claude Code counts: full and green, then shrinking and reddening. ----
 # Auto-compact is off when DISABLE_COMPACT or DISABLE_AUTO_COMPACT is set, else as the first settings file that defines
 # autoCompactEnabled says (project local, project, user), else on. The type test keeps an explicit false.
-$compactOn = $true; $compactPct = $null
+$compactOn = $true; $compactPct = $null; $trigger = 0L
 if ($env:DISABLE_COMPACT -in '1', 'true', 'yes', 'on' -or $env:DISABLE_AUTO_COMPACT -in '1', 'true', 'yes', 'on') { $compactOn = $false }
 else {
     $projectDir = $j.workspace.project_dir ?? $j.cwd ?? $PWD.Path
@@ -343,14 +343,24 @@ else {
         if ($value -is [bool]) { $compactOn = $value; break }
     }
 }
+# The plugin's mod knows the token count where compaction fires (autoCompactThreshold) and leaves it in the cache, one
+# file per session. Without it (an older Claude Code, a session just started) the count is worked out below.
+if ($compactOn -and $j.session_id -match $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY) {
+    $handed = Join-Path $cacheRoot "claude-statusline/compact/$($j.session_id)"
+    if (Test-Path -LiteralPath $handed) {
+        $text = "$(Get-Content -LiteralPath $handed -Raw)".Trim()
+        if ($text -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { [void][long]::TryParse($text, [ref]$trigger) }
+    }
+}
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
 # itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
 # window less the reserve) can only bring that forward. Measured on 2.1.354 against its "N% until auto-compact".
 function Get-FloorDiv([long]$a, [long]$b) { return [long][math]::Floor([decimal]$a / $b) }
-if ($compactOn -and $null -ne $usedPct) {
+$p = $null -ne $usedPct ? [long][math]::Round([double]$usedPct) : 0L
+if ($compactOn -and $trigger -eq 0 -and $null -ne $usedPct) {
     # A percentage that rounds to 0 says nothing about the window: use the context size.
-    $p = [long][math]::Round([double]$usedPct); $window = [long]$ctxSize
+    $window = [long]$ctxSize
     if ($p -gt 0 -and $inTok -gt 0) {
         foreach ($step in 100000, 50000, 10000, 5000, 1000, 1) {
             $window = (Get-FloorDiv ((Get-FloorDiv ($inTok * 100) $p) + (Get-FloorDiv $step 2)) $step) * $step
@@ -364,6 +374,8 @@ if ($compactOn -and $null -ne $usedPct) {
     if ($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [int]::TryParse($env:CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, [ref]$override) -and $override -ge 1 -and $override -le 100) {
         $trigger = [math]::Min($trigger, (Get-FloorDiv (($window - $COMPACT_RESERVE_TOKENS) * $override) 100))
     }
+}
+if ($compactOn -and $null -ne $usedPct) {
     # Round what is left, as Claude Code does, so the two always add up to 100.
     if ($trigger -le 0) { $compactPct = [int]$p } elseif ($totalIn -ge $trigger) { $compactPct = 100 }
     else { $compactPct = [int](100 - (Get-FloorDiv (($trigger - $totalIn) * 200 + $trigger) (2 * $trigger))) }
@@ -415,7 +427,7 @@ $fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h'
 $sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-$defaultLadder = @('resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
+$defaultLadder = @('compact_int','compact_no_count','compact_word','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
 $ladder = $defaultLadder; $fitRows = 1
 if ($cfg) {
     if ($cfg.fit.ladder -is [array]) { $ladder = @($cfg.fit.ladder) }
@@ -450,7 +462,16 @@ function Build {
             'compact' {
                 # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
                 if ($F['compact_segment'] -or ($F['compact_label'] -and -not $compactOn)) { continue }
-                if (-not $F['compact_label']) { $top = "${C_LABEL}$($F['compact_short'] -and $L['compact'].Length -gt 3 ? 'cpt' : $L['compact'])${R}" }
+                if (-not $F['compact_label']) {
+                    # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
+                    $lab = if ($L['compact']) { $L['compact'] }
+                    elseif (-not $compactOn -or $F['compact_word']) { 'compact' }
+                    elseif ($trigger -le 0 -or $F['compact_no_count']) { 'left before compact' }
+                    elseif ($F['compact_int']) { "left before compact @ $(Get-FloorDiv ($trigger + 500) 1000)K" }
+                    else { "left before compact @ $(Get-FloorDiv ($trigger + 50) 1000).$(Get-FloorDiv (($trigger + 50) % 1000) 100)K" }
+                    if ($F['compact_short'] -and $lab.Length -gt 3) { $lab = 'cpt' }
+                    $top = "${C_LABEL}${lab}${R}"
+                }
                 if (-not $compactOn) { $bot = Get-Paren "${C_VAL}OFF${R}" }
                 elseif ($null -ne $compactPct) { $top = Add-Bar $top (Get-FitBar (100 - $compactPct) $Wd['compact'] $compactPct); $bot = Get-Paren (Format-PctText $compactPct (100 - $compactPct)) }
                 else { $top = Add-Bar $top (Get-FitBar 0 $Wd['compact']) }

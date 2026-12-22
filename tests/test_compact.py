@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MARGIN = 4  # STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS
 DISABLERS = ("DISABLE_COMPACT", "DISABLE_AUTO_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
-LADDER = ("resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value "
+LADDER = ("compact_int compact_no_count compact_word resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value "
           "ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment "
           "seven_segment five_segment").split()
 PIN = ["model", "cwd", "context", "compact", "disk", "five_hour", "seven_day", "fable"]
@@ -38,7 +38,7 @@ class Renderer:
     def __init__(self, command, tmp):
         self.command, self.tmp, self.count = command, Path(tmp), 0
 
-    def __call__(self, cfg=None, data=None, cols=400, env=None, user=None, project=None, local=None, color=False):
+    def __call__(self, cfg=None, data=None, cols=400, env=None, user=None, project=None, local=None, color=False, reported=None):
         """One render in its own home, config dir and project; returns the drawn text with the disk size masked."""
         self.count += 1
         home = Path(tempfile.mkdtemp(dir=self.tmp))
@@ -49,7 +49,11 @@ class Renderer:
                               (work / ".claude/settings.json", project), (work / ".claude/settings.local.json", local)):
             if content is not None:
                 path.write_text(json.dumps(content), encoding="utf-8")
-        data = dict(data or payload())
+        data = dict(data or payload(), session_id="0d-test")
+        if reported is not None:  # what the plugin's mod hands over: Claude Code's own threshold
+            handed = home / "cache/claude-statusline/compact"
+            handed.mkdir(parents=True)
+            (handed / "0d-test").write_text(reported, encoding="utf-8")
         data["workspace"] = {"project_dir": str(work), "current_dir": str(home)}
         full = {k: v for k, v in os.environ.items() if k not in DISABLERS and k not in ("NO_COLOR", "CLAUDE_PROFILE")}
         full.update(HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config), XDG_CACHE_HOME=str(home / "cache"),
@@ -65,7 +69,7 @@ class Renderer:
 
 def slot(line):
     """The compact slot's text, or None."""
-    return next((s for s in line.split(" ● ") if s.startswith(("compact", "cpt"))), None)
+    return next((s for s in line.split(" ● ") if s.startswith(("left before compact", "compact", "cpt"))), None)
 
 
 def cases(run):
@@ -92,12 +96,19 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("compact [██████████░░] (80%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("compact [█████████░░░] (79%)", data=payload(2999, 32000, 1))
-    on, off = "compact [████████░░░░] (69%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("left before compact @ 167.0K [██████████░░] (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("left before compact @ 167.0K [█████████░░░] (79%)", data=payload(2999, 32000, 1))
+    on, off = "left before compact @ 167.0K [████████░░░░] (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
-    yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
+    yield "no response yet", lambda: text("left before compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
+    yield "no response yet, threshold reported", lambda: text("left before compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
+    # The reported threshold beats the worked-out one: at 1% used the window cannot be told from the percentage.
+    yield "reported threshold", lambda: text("left before compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
+    yield "a million and more stays in K", lambda: text("left before compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
+    for bad in ("", "0", "x", "-5"):
+        yield f"reported {bad!r} is ignored", lambda b=bad: text(on, reported=b)
+    yield "off beats a reported threshold", lambda: text(off, user=false, reported="367000")
     for name in DISABLERS[:2]:
         yield f"off: {name}", lambda n=name: text(off, env={n: "1"})
         yield f"on: {name}=0", lambda n=name: text(on, env={n: "0"})
@@ -138,7 +149,7 @@ def cases(run):
     def colours():
         got = run(only, color=True)
         # What is left is one colour, the number's; the used part keeps the grey track.
-        assert "\x1b[38;5;240mcompact\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
+        assert "\x1b[38;5;240mleft before compact @ 167.0K\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
         assert "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
 
@@ -161,13 +172,31 @@ def cases(run):
         yield "ring at 69% left", lambda: ring((50400, 700), 25, 69, "151;164;23")
         yield "ring at 0% left is all grey", lambda: ring((190000, 0), 95, 0, "180;0;0")
 
+    def same_hue(used):
+        """The gauge that drains uses the scale of those that fill, reversed: N% left has the hue of (100 - N)% used."""
+        styles = (["bar"] if used % 10 == 0 else []) + (["ring"] if os.name != "nt" else [])
+        for style in styles:
+            got = run({"segments": ["context", "compact"], "style": style}, payload(used * 10000, 0, used, 1000000), color=True, reported="1000000")
+            ctx, room = got.split(" ● ")
+            number = lambda part, n: re.search(rf"38;2;([\d;]+)m{n}%", part)[1]
+            assert number(ctx, used) == number(room, 100 - used), f"{used}% used, {style}: {got!r}"
+            if style == "ring":
+                drawn = lambda part: set(re.findall(r"38;2;([\d;]+)m[\U000ff000-\U000ff0ff]", part)) - {"76;76;76"}
+                assert drawn(ctx) == drawn(room) == {number(ctx, used)}, f"{used}% used, ring: {got!r}"
+    for used in range(0, 101, 10 if os.name == "nt" else 1):
+        yield f"hue of {used}% used equals {100 - used}% left", lambda u=used: same_hue(u)
+
     def step(name, want, **kw):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
         got = run(cfg, cols=6, **kw)
         assert got == want, f"{name}: want {want!r}, got {got!r}"
+    yield "step compact_int", lambda: step("compact_int", "left before compact @ 167K (69%)")
+    yield "step compact_no_count", lambda: step("compact_no_count", "left before compact (69%)")
+    yield "step compact_word", lambda: step("compact_word", "compact (69%)")
+    yield "a custom label replaces the text", lambda: step("resets", "room (69%)", cfg={"labels": {"compact": "room"}})
     yield "step compact_short", lambda: step("compact_short", "cpt (69%)")
     yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (69%)", cfg={"labels": {"compact": "ac"}})
-    yield "step no_parens", lambda: step("no_parens", "compact 69%")
+    yield "step no_parens", lambda: step("no_parens", "left before compact @ 167.0K 69%")
     yield "step compact_label", lambda: step("compact_label", "(69%)")
     yield "step compact_segment", lambda: step("compact_segment", "")
     yield "off: step compact_short", lambda: step("compact_short", "cpt (OFF)", user=false)
@@ -183,7 +212,7 @@ def cases(run):
         # A step with nothing to give (compact_segment once OFF has left, resets with no reset times) is walked past.
         lines = [line for k, line in enumerate(floors) if not k or line != floors[k - 1]]
         idle = {LADDER[k - 1] for k in range(1, len(floors)) if floors[k] == floors[k - 1]}
-        assert idle == {"resets"} | ({"compact_segment"} if user else set()), idle
+        assert idle == {"resets"} | ({"compact_int", "compact_no_count", "compact_word", "compact_segment"} if user else set()), idle
         def check(k):
             at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user)
             assert at == lines[k], f"width {len(lines[k])}: want {lines[k]!r}, got {at!r}"

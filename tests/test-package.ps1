@@ -32,7 +32,7 @@ function Render {
 }
 
 $ex = Get-Content -Raw $Example | ConvertFrom-Json -AsHashtable -DateKind String
-if ($ex.resets -ne $true -or $ex.resets_format -ne 'clock' -or $ex.fit.ladder[0] -ne 'resets') { Fail 'example config lacks resets / resets_format / ladder step' }
+if ($ex.resets -ne $true -or $ex.resets_format -ne 'clock' -or 'resets' -notin $ex.fit.ladder) { Fail 'example config lacks resets / resets_format / ladder step' }
 
 $ex.labels.five_hour = 'ZZ'
 [IO.File]::WriteAllText((Join-Path $ConfigDir 'statusline.json'), ($ex | ConvertTo-Json -Depth 8))

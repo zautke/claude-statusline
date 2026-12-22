@@ -1,13 +1,15 @@
 // claude-statusline mod: the usage band above the prompt (plain-click 5h/7d buttons that toggle the reset times); the
 // immediate /statusline-resets command. It answers itself (no model turn) by
 // running the resets-toggle twin script for this platform; the immediate /statusline-help manual (help.js), paged
-// to the terminal's height; and the usage guard (5h usage in context, pause rules).
+// to the terminal's height; the usage guard (5h usage in context, pause rules); and the compact guard (rules on the
+// context left before auto-compact), which shares the usage guard's freeze.
 // Needs Claude Code 2.1.345 or later (plugin.json engines): the guard hooks events older builds do not know.
 // Command names must equal RESETS_COMMAND_NAME / HELP_COMMAND_NAME in config/identity.env (tests/test-package.sh).
 
 import { helpPage, DEFAULT_ROWS } from './help.js'
 import { DEFAULTS, loadConfig, fiveHour, resume, duePause, dueNotes, resetText, usageLine, wantsResume,
   INTENT_SCHEMA, INTENT_SYSTEM, intentPrompt, readIntent } from './usage-guard.js'
+import { loadConfig as loadCompact, DEFAULTS as COMPACT_DEFAULTS, PASSING_COMMANDS, reading, ledger } from './compact-guard.js'
 
 const USAGE = 'Usage: /statusline-resets [toggle|on|off|clock|countdown|status]'
 const FLAGS = new Map([
@@ -45,32 +47,41 @@ async function terminalRows($) {
   } catch { return DEFAULT_ROWS }
 }
 
-// ---- usage guard: 5h usage into context, and a hard pause at a configured threshold ----
+// ---- the guards: 5h usage into context, and a hard pause at a configured threshold of usage or of context left ----
 // ponytail: state lives in module variables, so a mod reload forgets a pause in progress; move to $.state if that bites.
 let guard = DEFAULTS
-let paused // { rule, win } while a pause stands unanswered
+let compact = COMPACT_DEFAULTS
+let home = '' // the person's home directory, and the cache the status line reads
+let cacheDir = ''
+// While a pause stands unanswered: { rule, win } from the usage guard, or { compact: true, rule, left } from the
+// compact guard, whose `level` is what must be exceeded for the pause to be moot.
+let paused
 let resumed // { at, until }: what the user's last reply to a pause allowed (usage-guard.js resume)
 let mainTurn // the main loop's running turn, for the abort fallback
 let mainSteps = 0 // main-loop model requests since its first denied call
 let mainDenied = false // the main loop has had a call denied in this pause
 const PERSON = ['composer', 'bridge', 'sdk'] // prompt origins that are the person's own (PromptOrigin)
-const DENY = (p) => `USAGE PAUSE: 5h usage is ${p.win.percentUsed}% (pause rule ${p.rule.at}%). Make no more tool calls. ` +
+const DENY = (p) => (p.compact
+  ? `COMPACT PAUSE: ${p.left}% of the context is left before auto-compact (pause rule ${p.rule.at}%). Make no more tool calls. `
+  : `USAGE PAUSE: 5h usage is ${p.win.percentUsed}% (pause rule ${p.rule.at}%). Make no more tool calls. `) +
   'Write a short progress report (what is done, what is left, how to resume), then stop. The user decides when to continue.'
 
 const wordList = (w) => w.map((x) => `"${x}"`).join(w.length > 2 ? ', ' : ' or ').replace(/, ([^,]*)$/, ', or $1')
 
 // The reason shown for a prompt held back during a pause: what holds it, what the check made of it, and the way past.
-const HELD = (p, v, command) => `⏸ Usage guard: work is paused (5h ${p.win.percentUsed}%, pause rule ${p.rule.at}%, ` +
-  `${resetText(p.win.resetsAt, Date.now())}). ${command ? 'This command was not run.' : 'This prompt was not sent'}` +
+const HELD = (p, v, command) => (p.compact
+  ? `⏸ Compact guard: work is paused (${p.left}% left until auto-compact, pause rule ${p.rule.at}%). `
+  : `⏸ Usage guard: work is paused (5h ${p.win.percentUsed}%, pause rule ${p.rule.at}%, ${resetText(p.win.resetsAt, Date.now())}). `) +
+  `${command ? 'This command was not run.' : 'This prompt was not sent'}` +
   (command ? '' : v.fallback
     ? `: the intent check got no answer from ${guard.resumeModel}, so only a prompt that starts with ${wordList(guard.resumeWords)} ` +
       `continues, e.g. "${guard.resumeWords[0]}: finish the PR".`
-    : `: it does not read as a clear go-ahead (${v.intent}, confidence ${v.confidence.toFixed(2)}${v.reason ? `: ${v.reason}` : ''}).`) +
+    : `: it does not read as a clear go-ahead${v.reason ? ` (${v.reason})` : ''}.`) +
   (command || !v.fallback ? ' To continue, say plainly that you want to go on despite the pause, e.g. "I\'ve seen the pause, continue with the PR".' : '')
 
-// Whether a prompt typed during pause `p` means "go on". A small model judges it (INTENT_SYSTEM) and must say
-// "continue" with at least the configured confidence; doubt keeps the pause. With no usable verdict (an API error,
-// a timeout, a rate limit, an unreadable reply) the resume words decide, so a failing model never locks the person out.
+// Whether a prompt typed during pause `p` asks for work to go on. A small model judges it (INTENT_SYSTEM). With no usable
+// verdict (an API error, a timeout, a rate limit, an unreadable reply) the resume words decide, so a failing model never
+// locks the person out.
 async function judgeResume($, text, p) {
   let r
   try {
@@ -79,16 +90,20 @@ async function judgeResume($, text, p) {
   } catch {}
   const v = readIntent(r)
   if (!v) return { resume: wantsResume(text, guard.resumeWords), fallback: true }
-  return { resume: v.intent === 'continue' && v.confidence >= guard.resumeConfidence, ...v }
+  return { resume: v.intent === 'continue', ...v }
 }
 
 async function readGuard($) {
   // Windows resolves the profile from USERPROFILE, as Claude Code and the PowerShell renderer do; Git Bash's HOME differs.
-  const home = (await $.env.get('OS')) === 'Windows_NT'
+  home = (await $.env.get('OS')) === 'Windows_NT'
     ? (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
     : (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+  cacheDir = `${(await $.env.get('XDG_CACHE_HOME')) || `${home}/.cache`}/claude-statusline/compact`
   const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
-  try { guard = loadConfig(await $.fs.read(`${dir}/statusline.json`)) } catch { guard = DEFAULTS }
+  let raw = ''
+  try { raw = await $.fs.read(`${dir}/statusline.json`) } catch {}
+  guard = loadConfig(raw)
+  compact = loadCompact(raw)
 }
 
 function endPause($) {
@@ -96,28 +111,99 @@ function endPause($) {
   $.ui.status(undefined)
 }
 
-// Starts a pause when a pause rule is due. `paused` is set before the first await, so two callers cannot both start one.
+// Starts pause `p`. It is set before the first await, so two callers cannot both start one.
+async function startPause($, p) {
+  paused = p
+  mainSteps = 0
+  mainDenied = false
+  const head = p.compact ? `⏸ Compact guard: ${p.left}% left until auto-compact reached the ${p.rule.at}% pause rule`
+    : `⏸ Usage guard: 5h usage ${p.win.percentUsed}% reached the ${p.rule.at}% pause rule`
+  $.ui.status(`${head}. Say you want to continue to resume.`) // pinned until then (a toast lasts 60 s at most)
+  $.ui.toast(`${head}.`)
+  await $.session.append({ message: { type: 'system', content: [{ type: 'text', text:
+    `${head}${p.compact ? '' : ` (${resetText(p.win.resetsAt, Date.now())})`}. Every agent has been told to stop and report. ` +
+    (p.compact ? 'You can run /compact, /clear or /autocompact now. ' : '') +
+    'To continue, say plainly that you want to go on despite the pause, and how, e.g. "I\'ve seen the pause, continue with the PR". ' +
+    'Any other prompt (a question, a new task, anything unclear) is held back and not sent.' }] } }).catch(() => {})
+}
+
+// ---- compact guard ----
+let room = {} // the last reading (compact-guard.js): { threshold, tokens, left }
+let roomTokens = null // the free token figure that reading was made at; null before the first
+let handed // what was last written for the status line, and where
+const fired = ledger()
+let directives = [] // texts waiting to reach the main agent
+const pauseRules = () => compact.rules.filter((r) => r.action === 'pause')
+
+// Hands Claude Code's own threshold to the status line, which is not told it: one small file per session, empty while
+// auto-compact is off. ponytail: a killed session leaves its few bytes behind; sweep the folder if that ever adds up.
+async function handOver($) {
+  const file = `${cacheDir}/${await $.session.id()}`
+  const next = `${file}\n${room.threshold ?? ''}`
+  if (!cacheDir || handed === next) return
+  handed = next
+  await $.fs.write(file, String(room.threshold ?? ''))
+}
+
+function runScript($, rule, sessionId) {
+  const say = (why) => $.ui.toast(`Compact guard: ${rule.run[0]} failed: ${why}`)
+  const stdin = JSON.stringify({ event: 'compact_guard', at: rule.at, percent_left: room.left, tokens: room.tokens,
+    threshold: room.threshold, session_id: sessionId })
+  $.process.run(rule.run.map((a) => a.replace(/^~(?=[\\/])/, home)), { stdin, timeoutMs: 600000 })
+    .then((r) => { if (r.exitCode !== 0) say(`exit ${r.exitCode}${r.stderr.trim() ? `: ${r.stderr.trim().slice(0, 200)}` : ''}`) })
+    .catch((err) => say(err && err.message ? err.message : String(err)))
+}
+
+// Reads the context, hands the threshold over, lifts a compact pause that has become moot and fires the rules that are
+// due. The breakdown is an estimate made on this machine (no request), taken once per response, or when `fresh`. One at a
+// time: a call that overlaps another waits for its reading, so none slips past a rule that is just being crossed.
+let checking = Promise.resolve()
+const checkContext = ($, free, fresh) => (checking = checking.catch(() => {}).then(() => readContext($, free, fresh)))
+
+async function readContext($, free, fresh) {
+  if (fresh || free.context.tokens !== roomTokens) {
+    room = reading((await $.session.usage({ breakdown: 'summary' })).context)
+    roomTokens = free.context.tokens // only now: a reading that failed is taken again at the next call
+    await handOver($).catch(() => {})
+  }
+  const { left } = room
+  fired.rearm(left)
+  if (paused?.compact && (!compact.enabled || left === undefined || left > paused.level)) endPause($)
+  if (!compact.enabled || left === undefined) return
+  for (const rule of fired.due(left, compact.rules)) {
+    if (rule.action === 'pause') continue
+    fired.mark(rule)
+    if (rule.action === 'directive') directives.push(`[compact guard: ${left}% left until auto-compact] ${rule.message}`)
+    else runScript($, rule, await $.session.id())
+  }
+  const due = fired.due(left, pauseRules())
+  if (due.length && !paused) await startCompactPause($, due)
+}
+
+// Freezes for `rules` (pause rules now due, or outrun by a compaction), naming the lowest. `left` is what to report: a
+// compaction that is due means 0, whatever the last reading said; that reading still sets the level to be exceeded.
+async function startCompactPause($, rules, left = room.left) {
+  const rule = rules.reduce((a, b) => (b.at < a.at ? b : a))
+  for (const r of rules) fired.mark(r, room.left)
+  await startPause($, { compact: true, rule, left, level: Math.max(rule.at, room.left) })
+}
+
+const takeDirectives = () => { const d = directives; directives = []; return d }
+
+// Starts a pause when a usage pause rule is due.
 async function checkPause($, rateLimits) {
   if (!guard.enabled || paused) return
   const win = fiveHour(rateLimits)
   const rule = duePause(win, guard.rules, resumed, Date.now())
   if (!rule) return
-  paused = { rule, win }
-  mainSteps = 0
-  mainDenied = false
-  const head = `⏸ Usage guard: 5h usage ${win.percentUsed}% reached the ${rule.at}% pause rule`
-  $.ui.status(`${head}. Say you want to continue to resume.`) // pinned until then (a toast lasts 60 s at most)
-  $.ui.toast(`${head}.`)
-  await $.session.append({ message: { type: 'system', content: [{ type: 'text', text:
-    `${head} (${resetText(win.resetsAt, Date.now())}). Every agent has been told to stop and report. ` +
-    'To continue, say plainly that you want to go on despite the pause, and how, e.g. "I\'ve seen the pause, continue with the PR". ' +
-    'Any other prompt (a question, a new task, anything unclear) is held back and not sent.' }] } }).catch(() => {})
+  await startPause($, { rule, win })
 }
 
 export function register(on) {
   on('session.start', async ($, e, next) => {
     await readGuard($)
     runToggle($, ['--sync']).catch(() => {})
+    try { await checkContext($, await $.session.usage(), true) } catch {}
     try {
       await $.command.register({
         name: 'statusline-resets',
@@ -135,6 +221,29 @@ export function register(on) {
       })
     } catch {}
     return next(e)
+  })
+
+  on('session.end', async ($, e, next) => {
+    try { if (handed) { handed = undefined; await $.fs.remove(`${cacheDir}/${await $.session.id()}`) } } catch {}
+    return next(e)
+  })
+
+  // An automatic compaction that outruns the pause rules (one large tool result can cross them all at once) is skipped,
+  // and work freezes instead. After the go-ahead, or with no pause rule left to fire, it runs; so it does before the
+  // first response (a resumed session), when there is no reading to tell a go-ahead from a fresh start.
+  on('session.compact', async ($, e, next) => {
+    if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
+    if (e.trigger === 'auto' && compact.enabled && room.left !== undefined) {
+      const waiting = fired.waiting(pauseRules())
+      if (waiting.length && !paused) await startCompactPause($, waiting, 0)
+      if (paused && (paused.compact || waiting.length)) return { skip: 'Compact guard: work is paused before auto-compact' }
+    }
+    const r = await next(e)
+    if (r.skip === undefined) {
+      fired.rearm(undefined)
+      if (paused?.compact) endPause($)
+    }
+    return r
   })
 
   on('command.run', { command: 'statusline-resets' }, async ($, e) => {
@@ -174,6 +283,7 @@ export function register(on) {
     const r = await next(e)
     try { await $.ui.invalidate('ui.render') } catch {}
     await checkPause($, e.rateLimits)
+    try { await checkContext($, e, true) } catch {}
     return r
   })
 
@@ -195,25 +305,33 @@ export function register(on) {
   // The usage read is free ($.session.usage() without a breakdown) and catches a threshold crossed during a
   // long subagent run, whether or not session.measure fires for it.
   on('tool.call', async ($, e, next) => {
-    if (!paused) try { await checkPause($, (await $.session.usage()).rateLimits) } catch {}
-    if (!paused) return next(e)
+    if (!paused) try {
+      const usage = await $.session.usage()
+      await checkPause($, usage.rateLimits)
+      await checkContext($, usage)
+    } catch {}
+    if (!paused) {
+      const r = await next(e)
+      if (e.agentId !== undefined || r.deny !== undefined || !directives.length) return r
+      return { ...r, context: [...(r.context || []), ...takeDirectives()] }
+    }
     if (e.agentId === undefined) mainDenied = true
     return { deny: DENY(paused) }
   }).catch(($, e, next) => (paused && !next.called ? { deny: DENY(paused) } : next(e))) // a failed guard still holds a pause
 
   on('prompt.submit', async ($, e, next) => {
     // While paused, only the person's own typed prompt that clearly means "go on" resumes (judgeResume: a small model's
-    // verdict at the configured confidence, or the resume words when it cannot answer). Every other typed prompt,
+    // verdict, or the resume words when it cannot answer). Every other typed prompt,
     // slash commands included, is held back with the reason. Anyone else's prompt (a finished agent's notification,
     // a schedule, a plugin) still enters, so no report is lost, but only learns that work is held: tools stay denied.
     const typed = PERSON.includes(e.origin?.kind)
     if (typed) await readGuard($)
-    if (!guard.enabled) {
-      if (paused) endPause($) // turned off in the config while paused: never leave tools denied
-      return next(e)
-    }
+    // A guard turned off in the config while paused never leaves tools denied.
+    if (paused && !(paused.compact ? compact : guard).enabled) endPause($)
+    if (typed) try { await checkContext($, await $.session.usage(), true) } catch {} // the window may have been changed
     if (paused && typed) {
       const p = paused
+      if (e.command && p.compact && PASSING_COMMANDS.includes(e.command.name)) return next(e)
       if (e.command) return { drop: HELD(p, {}, true) }
       const v = await judgeResume($, e.text, p)
       if (!v.resume) return { drop: HELD(p, v, false) }
@@ -222,14 +340,18 @@ export function register(on) {
     const context = [...(e.context || [])]
     if (!person) {
       if (!paused) return next(e)
-      context.push(`[usage guard] Work is paused at ${paused.win.percentUsed}% of the 5h limit until the user replies. Do not call tools or start agents; note this briefly and stop.`)
+      context.push(`${paused.compact ? `[compact guard] Work is paused at ${paused.left}% left until auto-compact` : `[usage guard] Work is paused at ${paused.win.percentUsed}% of the 5h limit`} until the user replies. Do not call tools or start agents; note this briefly and stop.`)
       return next({ ...e, context })
     }
     if (paused) {
-      resumed = resume(paused.rule, paused.win, Date.now())
-      context.push(`[usage guard] The user resumed after a usage pause at ${paused.win.percentUsed}% (rule ${paused.rule.at}%). Follow their instruction on how to proceed.`)
+      if (!paused.compact) resumed = resume(paused.rule, paused.win, Date.now())
+      context.push(paused.compact
+        ? `[compact guard] The user resumed after a pause at ${paused.left}% left until auto-compact (rule ${paused.rule.at}%). Follow their instruction on how to proceed.`
+        : `[usage guard] The user resumed after a usage pause at ${paused.win.percentUsed}% (rule ${paused.rule.at}%). Follow their instruction on how to proceed.`)
       endPause($)
     }
+    context.push(...takeDirectives())
+    if (!guard.enabled) return next({ ...e, context })
     const { rateLimits } = await $.session.usage()
     if (guard.inject && rateLimits.length) context.push(`[usage] ${usageLine(rateLimits, Date.now())}`)
     for (const n of dueNotes(fiveHour(rateLimits), guard.rules)) if (n.message) context.push(`[usage guard ${n.at}%] ${n.message}`)

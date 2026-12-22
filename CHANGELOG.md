@@ -7,24 +7,52 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.3] - 2026-12-21
+
+### Added
+
+- Compact guard: at 7% left before auto-compact (configurable) it freezes the session as the usage guard does, sends Claude a directive or runs a script; the `compact` label names the token count where auto-compact fires (`left before compact @ 367.0K`) and narrows in five steps (`feat/compact-guard-and-label`)
+  - 202 · [1453b63](https://github.com/zautke/claude-statusline/commit/1453b6308a2c4facf1420f505ff83d108acf86ce) docs(changelog): task bullet for feat/compact-guard-and-label
+  - 203 · [0535bfc](https://github.com/zautke/claude-statusline/commit/0535bfca6d030e111c6e9833c5f9fc4ef587e25f) docs(changelog): correct 3.7.0 to 3.7.2 entries
+  - 204 · [0e12a8d](https://github.com/zautke/claude-statusline/commit/0e12a8d6aa75263b0d5c57ea130d6ae9f53c3a2b) feat(guard): compact guard freezes, instructs or runs a script before auto-compact
+  - 205 · [8e0fcc5](https://github.com/zautke/claude-statusline/commit/8e0fcc5614c1b75c7754f127494c39187327409f) feat(statusline): compact label names the token count where auto-compact fires
+  - 207 · [3f81102](https://github.com/zautke/claude-statusline/commit/3f81102e1049b9ea7a5664c0014df3a29b049009) test(statusline): the compact gauge shares the hue scale of the others, reversed
+  - 208 · [fa20f58](https://github.com/zautke/claude-statusline/commit/fa20f581d8f94638221cd352c5811230c3423cb8) fix(guard): resume check judges the wish to go on, not its form; overlapping calls wait
+  - 209 · [2138091](https://github.com/zautke/claude-statusline/commit/21380918106f77e32de0f641d07d1562d1aa8675) docs(changelog): resume check and hue test in 3.7.3
+  - 210 · [5a8465d](https://github.com/zautke/claude-statusline/commit/5a8465d43a6451be1a28794b96a23fb551682d2a) test: help pages in one assertion, fewer hue renders
+  - 211 · [31dea8a](https://github.com/zautke/claude-statusline/commit/31dea8a9f0b39fb277b35344bf85f0b57381ea6a) fix(guard): a failed context reading is taken again at the next call
+  - 212 · [94dff9d](https://github.com/zautke/claude-statusline/commit/94dff9df8c51bedf2d6470f44eabca878544c9fa) docs(changelog): failed reading fix in 3.7.3
+  - 213 · [e3c635e](https://github.com/zautke/claude-statusline/commit/e3c635e0a0e331d62c0ef901b67648d2c285e75e) feat(statusline): the compact label reads "left before compact @ 367.0K"
+
+### Removed
+
+- `usage_guard.resume_confidence`: the resume check no longer scores itself, its verdict decides; the key is ignored (`feat/compact-guard-and-label`)
+
+### Fixed
+
+- A reply that says to go on resumes a paused session whatever else it holds. The check demanded that it acknowledge the pause and took an added task or condition as doubt, which held back one such reply in three (`feat/compact-guard-and-label`)
+
 ## [3.7.2] - 2026-12-21
 
-### Changed
+### Fixed
 
 - The `compact` bar and ring drain with their number: full and green at 100% left, the used part grey (clockwise from the top of the ring, from the right end of the bar), the remaining part turning from green to red as it shrinks (`fix/compact-gauge-drains`)
   - 196 · [1919a58](https://github.com/zautke/claude-statusline/commit/1919a58ed74f3ff9158cd411d16358addb71aa79) docs(changelog): task bullet for fix/compact-gauge-drains
   - 197 · [7cd7941](https://github.com/zautke/claude-statusline/commit/7cd79410d7f85b59dae6ff9af01aa9ce35bc072e) fix(statusline): compact bar and ring drain with their number
   - 199 · [ff42613](https://github.com/zautke/claude-statusline/commit/ff426133a04a90ac1f8e14dda9ad993bf1f59afe) fix(statusline): draining ring empties clockwise from the top
+  - 200 · [e15d59e](https://github.com/zautke/claude-statusline/commit/e15d59efeb2f05273ce35d58cb25094d2552858c) docs(changelog): ring direction in 3.7.2
 
 ## [3.7.1] - 2026-12-21
 
-### Changed
+### Fixed
 
 - The `compact` slot counts down: its number is the percentage left until auto-compact fires, the same figure as Claude Code's own indicator; the bar, ring and colour still fill and redden towards compaction (`fix/compact-percent-left`)
   - 192 · [fc47289](https://github.com/zautke/claude-statusline/commit/fc47289b41d350307c1d5c85e93d2c9410b7b968) docs(changelog): task bullet for fix/compact-percent-left
   - 193 · [35e6cca](https://github.com/zautke/claude-statusline/commit/35e6cca82b100899af9196bd2c49cd7e0f2a07cb) fix(statusline): compact slot counts down to auto-compact
 
 ## [3.7.0] - 2026-12-21
+
+Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20), [12-hour reset clock and usage band](#362---2026-12-20), [PowerShell render time limit](#363---2026-12-20), [ctx percentage base](#364---2026-12-21), and the `compact` slot below.
 
 ### Added
 
@@ -33,7 +61,9 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
   - 184 · [30be205](https://github.com/zautke/claude-statusline/commit/30be2050356d786d728f0b161edc558f7f37deb1) feat(statusline): compact slot shows usage up to auto-compact
   - 185 · [6b5b3d7](https://github.com/zautke/claude-statusline/commit/6b5b3d71bee57c99298ff279731a6c4f2eb98321) docs(statusline): document the compact slot and run its tests in CI
   - 187 · [5678312](https://github.com/zautke/claude-statusline/commit/5678312b8c7b0dfff63e361eb2150e365c8cde9a) fix(statusline): cap the inferred compact window at the context size
+  - 188 · [e0a6ac7](https://github.com/zautke/claude-statusline/commit/e0a6ac7494beb7b0f9f0b3899bd4e45488fbbfdb) docs(changelog): log the compact window cap under 3.7.0
   - 189 · [6b5a5e8](https://github.com/zautke/claude-statusline/commit/6b5a5e8b389089031ffdda56d4805b58ba361502) fix(statusline): count output tokens when the input rounds to 0%
+  - 190 · [6e147b8](https://github.com/zautke/claude-statusline/commit/6e147b82ea154671f2c972dde22ed4f2ec048f30) docs(changelog): log the output token fix under 3.7.0
 
 ## [3.6.4] - 2026-12-21
 
@@ -218,7 +248,8 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...HEAD
+[3.7.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...claude-statusline@3.7.3
 [3.7.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.1...claude-statusline@3.7.2
 [3.7.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...claude-statusline@3.7.1
 [3.7.0]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.4...claude-statusline@3.7.0

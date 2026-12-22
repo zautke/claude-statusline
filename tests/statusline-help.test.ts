@@ -6,16 +6,18 @@ const topics = Object.keys(TOPICS)
 const sizes = [[80, 24], [40, 24], [206, 44], [120, 15], [60, 12], [80, 13], [80, 12], [26, 14]]
 
 test('every page of every topic fits the terminal: no line wider, no page taller', () => {
+  const bad: string[] = []
   for (const [cols, rows] of sizes) for (const t of topics) {
     const first = helpPage(t === 'index' ? '' : t, cols, rows)
     const pages = Number((first.split('\n')[0].match(/\(\d+\/(\d+)\)/) || [0, 1])[1])
     for (let n = 1; n <= pages; n++) {
       const lines = helpPage(t === 'index' ? `${n}` : `${t} ${n}`, cols, rows).split('\n')
-      expect(lines.length <= Math.max(1, rows - RESERVE_ROWS)).toBe(true)
+      if (lines.length > Math.max(1, rows - RESERVE_ROWS)) bad.push(`${t} ${n} at ${cols}x${rows}: ${lines.length} lines`)
       lines[0] = 'claude-statusline: ' + lines[0] // the label Claude Code puts before a plugin's answer
-      for (const l of lines) expect([...l].length <= Math.max(20, cols - 6)).toBe(true)
+      for (const l of lines) if ([...l].length > Math.max(20, cols - 6)) bad.push(`${t} ${n} at ${cols}x${rows}: ${l}`)
     }
   }
+  expect(bad).toEqual([]) // one assertion: thousands of them outlast the 5 s limit on a busy machine
 })
 
 test('paging covers every line of a topic exactly once, in order', () => {
@@ -46,7 +48,7 @@ test('index lists every topic; a bad topic names the valid ones; page numbers cl
   expect(idx.split('\n')[0]).toBe('statusline-help') // the index fits a 24-row, 80-column terminal on one page
   expect(idx.split('\n').length <= DEFAULT_ROWS - RESERVE_ROWS).toBe(true)
   expect(idx).toContain('  install   install, update, uninstall') // a line that fits keeps its column alignment
-  expect(helpPage('nope', 80, 24)).toBe('No help topic "nope". Topics: install, config, resets, guard, fable.')
+  expect(helpPage('nope', 80, 24)).toBe('No help topic "nope". Topics: install, config, resets, guard, compact, fable.')
   const last = Number(helpPage('guard', 80, 20).split('\n')[0].match(/\(1\/(\d+)\)/)![1])
   expect(helpPage('guard 99', 80, 20)).toBe(helpPage(`guard ${last}`, 80, 20))
   expect(helpPage('GUARD', 80, 200)).toBe(helpPage('guard', 80, 200))
@@ -61,7 +63,7 @@ test('/statusline-help registers, measures the terminal, and answers for the per
     runs.push([...e.argv])
     return { value: e.argv[0] === 'bash' && e.argv[1] === '-c' ? { exitCode: 0, stdout: '20 80\n', stderr: '' } : { exitCode: 0, stdout: '', stderr: '' } }
   })
-  on('session.usage', () => ({ rateLimits: [] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
   mock.env(on, { HOME: '/home/u' })
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   expect(regs.find((r) => r.name === 'statusline-help')).toMatchObject({ argumentHint: '[topic] [page]', immediate: true })
