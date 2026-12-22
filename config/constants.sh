@@ -84,3 +84,7 @@ RING_LAB5_ARC_BASE_CODE_POINT_U_FF080=0xFF080
 # Windows Terminal font.face families that carry the Nerd Fonts glyphs: "<name> Nerd Font[ Mono| Propo]" or the short
 # "<name> NF", "<name> NFM", "<name> NFP". Used by ring.mode auto (statusline-command.ps1 only; kept here for parity).
 WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP='(Nerd Font|(^|[^A-Za-z0-9])NF[MP]?([^A-Za-z0-9]|$))'
+
+# Path of a packaged Windows Terminal: the package name (WindowsTerminal, WindowsTerminalPreview, …) and the publisher id,
+# which together name its settings folder. Used by ring.mode auto (statusline-command.ps1 only; kept in both for parity).
+WT_PACKAGED_EXE_PATH_WINDOWSAPPS_PACKAGE_NAME_THEN_PUBLISHER_ID='WindowsApps[\\/](Microsoft\.WindowsTerminal[A-Za-z]*)_[^\\/]*__([a-z0-9]+)[\\/]'

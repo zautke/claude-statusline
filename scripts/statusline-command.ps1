@@ -128,10 +128,22 @@ if ($cfg) {
 # font.face (or the profile defaults') names a Nerd Font, else unicode. Anywhere else: unicode.
 # ponytail: a family-name match, not a cmap check; a pre-v3 Nerd Font (no md-circle_slice) shows replacement glyphs,
 # and ring.mode "unicode" is the way out. Upgrade path: read the font's cmap if that ever turns up in practice.
+# The settings folder of the Windows Terminal this runs in. WT_SETTINGS_DIR names it, but Windows Terminal Preview
+# 1.26.3522 no longer sets it (1.26.3133 did), so the terminal is looked up among the parent processes.
+function Get-WtSettingsDir {
+    if ($env:WT_SETTINGS_DIR) { return $env:WT_SETTINGS_DIR }
+    $p = Get-Process -Id $PID
+    for ($i = 0; $i -lt 12 -and $p; $i++) {
+        $p = $p.Parent
+        if ($p.ProcessName -ne 'WindowsTerminal') { continue }
+        if ($p.Path -match $WT_PACKAGED_EXE_PATH_WINDOWSAPPS_PACKAGE_NAME_THEN_PUBLISHER_ID) { return Join-Path $env:LOCALAPPDATA "Packages/$($Matches[1])_$($Matches[2])/LocalState" }
+        return Join-Path $env:LOCALAPPDATA 'Microsoft/Windows Terminal'
+    }
+}
 function Resolve-RingMode {
-    if (-not ($env:WT_SESSION -and $env:WT_SETTINGS_DIR)) { return 'unicode' }
+    if (-not $env:WT_SESSION) { return 'unicode' }
     try {
-        $s = Get-Content -LiteralPath (Join-Path $env:WT_SETTINGS_DIR 'settings.json') -Raw | ConvertFrom-Json
+        $s = Get-Content -LiteralPath (Join-Path (Get-WtSettingsDir) 'settings.json') -Raw | ConvertFrom-Json
         $list = if ($s.profiles -is [array]) { $s.profiles } else { $s.profiles.list }
         $p = @($list | Where-Object { $_.guid -eq $env:WT_PROFILE_ID })[0]; $d = $s.profiles.defaults
         $face = $p.font.face ?? $p.fontFace ?? $d.font.face ?? $d.fontFace

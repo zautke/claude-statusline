@@ -23,6 +23,9 @@ if ($RING_LAB5_REMAINDER_BASE_CODE_POINT_U_FF000 -ne 0xFF000 -or $RING_LAB5_ARC_
 # Nerd Font family names (PASS on the negatives = not matched).
 $nf = $WT_FONT_FACE_NERD_FONT_FAMILY_NERD_FONT_OR_WORD_NF_NFM_NFP
 foreach ($ok in 'VictorMono Nerd Font Mono', 'FiraCode Nerd Font', 'Cascadia Code NF', 'JetBrainsMono NFM', 'CaskaydiaCove NFP', 'Cascadia Mono, Hack Nerd Font') { if ($ok -cnotmatch $nf) { Fail "nerd font not matched: $ok" } }
+$wt = 'C:\Program Files\WindowsApps\Microsoft.WindowsTerminalPreview_1.26.3522.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe'
+if ($wt -cnotmatch $WT_PACKAGED_EXE_PATH_WINDOWSAPPS_PACKAGE_NAME_THEN_PUBLISHER_ID -or "$($Matches[1])_$($Matches[2])" -cne 'Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe') { Fail 'Windows Terminal package path' }
+if ('C:\tools\terminal\WindowsTerminal.exe' -cmatch $WT_PACKAGED_EXE_PATH_WINDOWSAPPS_PACKAGE_NAME_THEN_PUBLISHER_ID) { Fail 'negative: unpackaged Windows Terminal matched' }
 foreach ($bad in 'Cascadia Mono', 'UNFOLD Mono', 'Consolas', 'Statusline Rings Lab5', 'NFX Mono') { if ($bad -cmatch $nf) { Fail "negative: nerd font matched: $bad" } }
 
 # Toggle URL: full match, slot 5h|7d, optional profile (PASS on the negatives = rejected).

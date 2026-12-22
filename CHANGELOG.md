@@ -10,6 +10,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ### Added
 
 - Rings in the PowerShell renderer (Windows), and `ring.mode` in both renderers: `slice8` (Nerd Font pie, one cell, 9 steps), `unicode` (`○◔◑◕●`, any font), `lab5` (the two-cell laboratory ring) or `auto`, which picks `slice8` when the Windows Terminal profile uses a Nerd Font (`feat/windows-rings`)
+  - 227 · [a24678c](https://github.com/zautke/claude-statusline/commit/a24678c3ad86a5179c0579d5d3c22215b871e2a1) feat(statusline): rings on Windows, ring.mode slice8, unicode, lab5 or auto
 
 ## [3.7.5] - 2026-12-21
 
