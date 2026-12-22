@@ -223,7 +223,7 @@ count_wide() {
   done
 }
 
-model=$(jq -r '.model.display_name//"Claude"' <<<"$input"); used=$(jq -r '.context_window.used_percentage//"null"' <<<"$input"); total_in=$(jq -r '((.context_window.total_input_tokens//0)+(.context_window.total_output_tokens//0))|floor' <<<"$input"); ctx=$(jq -r '.context_window.context_window_size//0' <<<"$input"); five=$(jq -r '.rate_limits.five_hour.used_percentage//"null"' <<<"$input"); seven=$(jq -r '.rate_limits.seven_day.used_percentage//"null"' <<<"$input")
+model=$(jq -r '.model.display_name//"Claude"' <<<"$input"); used=$(jq -r '.context_window.used_percentage//"null"' <<<"$input"); read -r in_tok total_in < <(jq -r '(.context_window.total_input_tokens//0|floor) as $i|"\($i) \($i+(.context_window.total_output_tokens//0|floor))"' <<<"$input"); ctx=$(jq -r '.context_window.context_window_size//0' <<<"$input"); five=$(jq -r '.rate_limits.five_hour.used_percentage//"null"' <<<"$input"); seven=$(jq -r '.rate_limits.seven_day.used_percentage//"null"' <<<"$input")
 fable=null
 if [[ -r $cache_file ]]; then at=$(jq -r '.fetched_at//0' "$cache_file" 2>/dev/null||printf 0); [[ $at =~ ^[0-9]+$ ]]&&(( $(date +%s)-at<=max_stale ))&&fable=$(jq -r '.used_percentage//"null"' "$cache_file" 2>/dev/null||printf null); fi
 
@@ -235,7 +235,9 @@ W_ctx=$(get_width context 12) W_disk=$(get_width disk 12) W_tmp=$(get_width tmp 
 profile=${CLAUDE_PROFILE:-}; if [[ -z $profile && -n ${CLAUDE_CONFIG_DIR:-} ]]; then _b=${CLAUDE_CONFIG_DIR##*/}; [[ $_b == .claude-* ]]&&profile=${_b#.claude-}; fi
 cwd=${PWD/#$HOME/\~}; ((${#cwd}>30))&&cwd="…/$(basename "$(dirname "$PWD")")/$(basename "$PWD")"
 ctx_pct=; ctx_used1= ctx_used0= ctx_total1= ctx_total0=
-if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(printf '%.0f' "$used"); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
+# The percentage is total_input_tokens of context_window_size, rounded half up, so it shares the printed total. Claude Code's
+# used_percentage is measured against the auto-compact window since 2.1.336 (88% beside 352.9K/1M); it only gates the segment.
+if [[ $used != null && $ctx -gt 0 ]]; then ctx_pct=$(((in_tok*200+ctx)/(2*ctx))); ctx_used1=$(fmt_tok "$total_in" 1); ctx_used0=$(fmt_tok "$total_in" 0); ctx_total1=$(fmt_tok "$ctx" 1); ctx_total0=$(fmt_tok "$ctx" 0); fi
 disk_pct= disk_free1= disk_free0=
 _x=$(df -k / 2>/dev/null|tail -1); if [[ -n $_x ]]; then _t=$(awk '{print $2}'<<<"$_x"); _a=$(awk '{print $4}'<<<"$_x"); if ((_t>0)); then disk_pct=$(((_t-_a)*100/_t)); disk_free1=$(fmt_bytes $((_a*1024)) 1); disk_free0=$(fmt_bytes $((_a*1024)) 0); fi; fi
 tmp_pct= tmp_free1= tmp_free0=

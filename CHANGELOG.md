@@ -10,6 +10,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ### Fixed
 
 - The ctx percentage is again `total_input_tokens` as a share of `context_window_size`, so `used/total (N%)` agrees with itself: since Claude Code 2.1.336 `used_percentage` is measured against the auto-compact window and showed 88% beside 352.9K/1M (`fix/ctx-pct-full-window`)
+  - 179 · [ee0a2d9](https://github.com/zautke/claude-statusline/commit/ee0a2d9e95f577f239ce710c625597cf86419619) docs(changelog): task bullet for fix/ctx-pct-full-window
 
 ## [3.6.3] - 2026-12-20
 

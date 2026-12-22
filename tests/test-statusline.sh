@@ -97,6 +97,13 @@ exact=$(printf '%s' "${payload/\"total_output_tokens\":700/\"total_output_tokens
 [[ "$exact" == *"51.6K/200K"* ]] || { printf 'ctx count is not input + output, exact: %s\n' "$exact" >&2; exit 1; }
 noout=$(printf '%s' "${payload/,\"total_output_tokens\":700/}" | NO_COLOR=1 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 COLUMNS=300 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh")
 [[ "$noout" == *"50.4K/200K"* ]] || { printf 'ctx count without total_output_tokens: %s\n' "$noout" >&2; exit 1; }
+# The percentage is total_input_tokens of context_window_size (half up), never Claude Code's used_percentage, which since
+# 2.1.336 is measured against the auto-compact window and printed 88% beside 352.9K/1M.
+cw='{"model":{"display_name":"Claude"},"context_window":{"used_percentage":88,"total_input_tokens":352200,"total_output_tokens":700,"context_window_size":1000000}}'
+full=$(printf '%s' "$cw" | NO_COLOR=1 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 COLUMNS=300 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh")
+[[ "$full" == *"352.9K/1M (35%)"* ]] || { printf 'ctx percentage not of context_window_size: %s\n' "$full" >&2; exit 1; }
+half=$(printf '%s' "${cw/352200/245000}" | NO_COLOR=1 CLAUDE_STATUSLINE_DISABLE_REFRESH=1 COLUMNS=300 ${TEST_BASH:-bash} "$ROOT/scripts/statusline-command.sh")
+[[ "$half" == *"(25%)"* ]] || { printf 'ctx percentage 24.5 not rounded half up: %s\n' "$half" >&2; exit 1; }
 stk_cells=$(cells "$r1")
 # Shrink: just under the stacked width, bars shrink but stay >= 5 and rows are padded to the budget.
 shr=$(render $((stk_cells-6+margin)))

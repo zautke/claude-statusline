@@ -94,6 +94,13 @@ try {
     if ($exact -notlike '*51.6K/200K*') { Fail "ctx count is not input + output, exact: $exact" }
     $noOut = Invoke-Renderer -stdin $payload.Replace(',"total_output_tokens":700', '') -extraEnv @{ COLUMNS = 300 }
     if ($noOut -notlike '*50.4K/200K*') { Fail "ctx count without total_output_tokens: $noOut" }
+    # The percentage is total_input_tokens of context_window_size (half up), never Claude Code's used_percentage, which since
+    # 2.1.336 is measured against the auto-compact window and printed 88% beside 352.9K/1M.
+    $cw = '{"model":{"display_name":"Claude"},"context_window":{"used_percentage":88,"total_input_tokens":352200,"total_output_tokens":700,"context_window_size":1000000}}'
+    $full = Invoke-Renderer -stdin $cw -extraEnv @{ COLUMNS = 300 }
+    if ($full -notlike '*352.9K/1M (35%)*') { Fail "ctx percentage not of context_window_size: $full" }
+    $half = Invoke-Renderer -stdin $cw.Replace('352200', '245000') -extraEnv @{ COLUMNS = 300 }
+    if ($half -notlike '*(25%)*') { Fail "ctx percentage 24.5 not rounded half up: $half" }
     $stkCells = Get-Cells $r1
     $shr = Render ($stkCells - 6 + $margin)
     Assert-Fit 'shrink' $shr ($stkCells - 6)
