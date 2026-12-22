@@ -11,9 +11,10 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ### Changed
 
-- The `compact` bar and ring drain with their number: full and green at 100% left, the used part grey, the remaining part turning from green to red as it shrinks (`fix/compact-gauge-drains`)
+- The `compact` bar and ring drain with their number: full and green at 100% left, the used part grey (clockwise from the top of the ring, from the right end of the bar), the remaining part turning from green to red as it shrinks (`fix/compact-gauge-drains`)
   - 196 · [1919a58](https://github.com/zautke/claude-statusline/commit/1919a58ed74f3ff9158cd411d16358addb71aa79) docs(changelog): task bullet for fix/compact-gauge-drains
   - 197 · [7cd7941](https://github.com/zautke/claude-statusline/commit/7cd79410d7f85b59dae6ff9af01aa9ce35bc072e) fix(statusline): compact bar and ring drain with their number
+  - 199 · [ff42613](https://github.com/zautke/claude-statusline/commit/ff426133a04a90ac1f8e14dda9ad993bf1f59afe) fix(statusline): draining ring empties clockwise from the top
 
 ## [3.7.1] - 2026-12-21
 
