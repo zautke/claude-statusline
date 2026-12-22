@@ -10,6 +10,7 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 ### Fixed
 
 - The `compact` label reads `compact @ 367.0K` and shows only the token count Claude Code itself reports; without a report it is `compact`, never a worked-out figure (`fix/compact-label-short`)
+  - 216 · [958b72d](https://github.com/zautke/claude-statusline/commit/958b72d44b315d34d94f576e24a2be6848e74437) docs(changelog): task bullet for fix/compact-label-short
 
 ## [3.7.3] - 2026-12-21
 

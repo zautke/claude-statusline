@@ -50,7 +50,7 @@ if (Test-Path -LiteralPath $configPath) {
     try {
         $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
         # All-or-nothing, as in the Bash renderer: any invalid fit field rejects the whole file.
-        $knownLadder = @('compact_int','compact_no_count','compact_word','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
+        $knownLadder = @('compact_int','compact_word','compact_no_count','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
         function Test-Int($v) { return ($v -is [int] -or $v -is [long]) }
         if ($null -ne $cfg.fit) {
             if ($cfg.fit -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid fit' }
@@ -352,6 +352,7 @@ if ($compactOn -and $j.session_id -match $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_H
         if ($text -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { [void][long]::TryParse($text, [ref]$trigger) }
     }
 }
+$reported = $trigger # the only count the label prints: a worked-out one can be far off while little is used
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
 # itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
@@ -427,7 +428,7 @@ $fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h'
 $sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-$defaultLadder = @('compact_int','compact_no_count','compact_word','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
+$defaultLadder = @('compact_int','compact_word','compact_no_count','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
 $ladder = $defaultLadder; $fitRows = 1
 if ($cfg) {
     if ($cfg.fit.ladder -is [array]) { $ladder = @($cfg.fit.ladder) }
@@ -463,12 +464,14 @@ function Build {
                 # Off with its label gone would be a bare OFF, so the whole slot goes with the label.
                 if ($F['compact_segment'] -or ($F['compact_label'] -and -not $compactOn)) { continue }
                 if (-not $F['compact_label']) {
-                    # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
+                    # Without a configured label it says where compaction fires, in five lengths (compact @ 367.0K, compact @ 367K,
+                    # cpt @ 367K, compact, cpt); the count is Claude Code's own, or absent.
                     $lab = if ($L['compact']) { $L['compact'] }
-                    elseif (-not $compactOn -or $F['compact_word']) { 'compact' }
-                    elseif ($trigger -le 0 -or $F['compact_no_count']) { 'left before compact' }
-                    elseif ($F['compact_int']) { "left before compact @ $(Get-FloorDiv ($trigger + 500) 1000)K" }
-                    else { "left before compact @ $(Get-FloorDiv ($trigger + 50) 1000).$(Get-FloorDiv (($trigger + 50) % 1000) 100)K" }
+                    elseif (-not $compactOn -or $reported -le 0 -or $F['compact_no_count']) { 'compact' }
+                    else {
+                        $count = if ($F['compact_int']) { "$(Get-FloorDiv ($reported + 500) 1000)K" } else { "$(Get-FloorDiv ($reported + 50) 1000).$(Get-FloorDiv (($reported + 50) % 1000) 100)K" }
+                        "$($F['compact_word'] ? 'cpt' : 'compact') @ $count"
+                    }
                     if ($F['compact_short'] -and $lab.Length -gt 3) { $lab = 'cpt' }
                     $top = "${C_LABEL}${lab}${R}"
                 }
