@@ -7,7 +7,7 @@
 
 function Usage {
     @'
-Usage: resets-toggle.ps1 -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -h|--help
+Usage: resets-toggle.ps1 -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -f|--format clock|countdown | -y|--sync | -u|--url <uri> | -r|--redraw | -e|--settle <sid:token> | -h|--help
 
   -g, --get                    Print the current state.
   -s, --set on|off|toggle      Show, hide or toggle the reset times.
@@ -15,6 +15,8 @@ Usage: resets-toggle.ps1 -g|--get | -s|--set on|off|toggle [-t|--slot 5h|7d] | -
   -f, --format clock|countdown Pick the format (also shows the reset times).
   -y, --sync                   Reconcile settings.json refreshInterval with statusline.json; silent.
   -u, --url <uri>              Toggle one slot from a claude-statusline://toggle?slot=5h|7d[&profile=<name>] click.
+  -r, --redraw                 Make Claude Code re-run the status line now; silent.
+  -e, --settle <sid:token>     Finish a resize: turn that session's status dot green, then grey; silent.
   -h, --help                   Show help.
 
 Config dir: CLAUDE_CONFIG_DIR, else ~/.claude; a --url profile selects ~/.claude-<name>.
@@ -22,7 +24,11 @@ Exit codes: 0 ok, 1 refused, 2 usage.
 '@
 }
 function UsageFail { [Console]::Error.WriteLine((Usage)); exit 2 }
-function Fail([string]$msg, [int]$code) { [Console]::Error.WriteLine("resets-toggle.ps1: $msg"); exit $code }
+function Fail([string]$msg, [int]$code) {
+    # A refused action is not complete: drop the red dot rather than show green.
+    if ($script:pending) { $script:pending = $false; Remove-Item -LiteralPath (Join-Path $indDir 'action') -Force -ErrorAction SilentlyContinue; & $PSCommandPath --redraw | Out-Null }
+    [Console]::Error.WriteLine("resets-toggle.ps1: $msg"); exit $code
+}
 
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = Split-Path -Parent $PSScriptRoot
@@ -35,9 +41,10 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     if ($a -ceq '-h' -or $a -ceq '--help') { Usage; exit 0 }
     elseif ($a -ceq '-g' -or $a -ceq '--get') { $action = 'get' }
     elseif ($a -ceq '-y' -or $a -ceq '--sync') { $action = 'sync' }
-    elseif ($a -cin '-s', '--set', '-f', '--format', '-u', '--url') {
+    elseif ($a -ceq '-r' -or $a -ceq '--redraw') { $action = 'redraw' }
+    elseif ($a -cin '-s', '--set', '-f', '--format', '-u', '--url', '-e', '--settle') {
         if ($i + 1 -ge $args.Count) { UsageFail }
-        $action = if ($a -cin '-s', '--set') { 'set' } elseif ($a -cin '-f', '--format') { 'format' } else { 'url' }
+        $action = if ($a -cin '-s', '--set') { 'set' } elseif ($a -cin '-f', '--format') { 'format' } elseif ($a -cin '-e', '--settle') { 'settle' } else { 'url' }
         $value = [string]$args[++$i]
     }
     elseif ($a -cin '-t', '--slot') {
@@ -48,7 +55,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $n++
 }
 if ($n -ne 1 -or ($slot -and $action -cne 'set')) { UsageFail }
-if (-not ("${action}:$value" -cin 'set:on', 'set:off', 'set:toggle', 'format:clock', 'format:countdown', 'get:', 'sync:' -or $action -ceq 'url')) { UsageFail }
+if (-not ("${action}:$value" -cin 'set:on', 'set:off', 'set:toggle', 'format:clock', 'format:countdown', 'get:', 'sync:', 'redraw:' -or $action -cin 'url', 'settle')) { UsageFail }
 
 $homeDir = if ($IsWindows) { $env:USERPROFILE } else { $env:HOME }
 $cfg = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $homeDir '.claude' }
@@ -112,6 +119,61 @@ if ($action -ceq 'url') {
     exit $rc
 }
 
+# ---- status dot: pending (red) before anything else, done (green) as the last move, grey after indicator.done_seconds ----
+$cacheRoot = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } else { Join-Path $homeDir '.cache' }
+$indDir = Join-Path $cacheRoot 'claude-statusline/indicator'
+$dotOn = -not $env:CLAUDE_STATUSLINE_NO_INDICATOR; $seconds = $INDICATOR_DEFAULT_DONE_SECONDS
+try {
+    $ind = (Get-Content -Raw -LiteralPath (Join-Path $cfg 'statusline.json') -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).indicator
+    if ($ind.enabled -is [bool] -and -not $ind.enabled) { $dotOn = $false }
+    if ("$($ind.done_seconds)" -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { $seconds = [int]$ind.done_seconds }
+} catch { }
+function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Invoke-Redraw { & $PSCommandPath --redraw | Out-Null }
+# Green stays done_seconds as seen: the redraw back to grey lags by about what the green one took, so the wait is that
+# much shorter. It ends there, unless a newer action has written over it.
+function Get-DoneLine { "done $((Get-Now) + $seconds + $INDICATOR_DONE_EXPIRY_GRACE_SECONDS) $PID" }
+# The script a detached (or settling) process runs: wait for the green draw, hold, clear, redraw.
+function Get-GreyScript([string]$state, [string]$line) {
+    $q = { param($s) $s -replace "'", "''" }
+    @"
+`$rest = $($seconds * 10)
+foreach (`$i in 0..$($INDICATOR_ACK_WAIT_TENTHS - 1)) { if (Test-Path -LiteralPath '$(& $q (Join-Path $indDir 'ack'))') { `$rest -= `$i; break }; Start-Sleep -Milliseconds 100 }
+if (`$rest -gt 0) { Start-Sleep -Milliseconds (`$rest * 100) }
+if ("`$(Get-Content -LiteralPath '$(& $q $state)' -TotalCount 1 -ErrorAction SilentlyContinue)" -ceq '$line') { Remove-Item -LiteralPath '$(& $q $state)' -Force -ErrorAction SilentlyContinue; & '$(& $q $PSCommandPath)' --redraw }
+"@
+}
+
+if ($action -ceq 'settle') {
+    $m = [regex]::Match($value, $INDICATOR_SETTLE_ARGUMENT_SESSION_ID_COLON_TOKEN)
+    if (-not $m.Success) { UsageFail }
+    $stateFile = Join-Path $indDir $m.Groups[1].Value
+    Start-Sleep -Seconds $INDICATOR_RESIZE_SETTLE_SECONDS
+    # A later resize wrote its own token: that render's --settle owns the dot now.
+    $kind, $t, $token = "$(Get-Content -LiteralPath $stateFile -TotalCount 1 -ErrorAction SilentlyContinue)" -split ' ', 3
+    if ($kind -cne 'pending' -or $token -cne $m.Groups[2].Value) { exit 0 }
+    Remove-Item -LiteralPath (Join-Path $indDir 'ack') -Force -ErrorAction SilentlyContinue
+    $line = Get-DoneLine; [IO.File]::WriteAllText($stateFile, "$line`n")
+    Invoke-Redraw; & ([scriptblock]::Create((Get-GreyScript $stateFile $line)))
+    exit 0
+}
+
+$script:pending = $false
+if ($action -cin 'set', 'format' -and $dotOn) {
+    try {
+        New-Item -ItemType Directory -Force -Path $indDir -ErrorAction Stop | Out-Null
+        $ack = Join-Path $indDir 'ack'
+        Remove-Item -LiteralPath $ack -Force -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText((Join-Path $indDir 'action'), "pending $(Get-Now)`n")
+        $script:pending = $true
+        Invoke-Redraw
+        # Wait until a render has drawn the red dot, or the action would overtake it. Only our status line can draw it.
+        if (Select-String -LiteralPath (Join-Path $cfg 'settings.json') -SimpleMatch -Pattern '-statusline' -Quiet -ErrorAction SilentlyContinue) {
+            foreach ($i in 1..$INDICATOR_ACK_WAIT_TENTHS) { if (Test-Path -LiteralPath $ack) { Start-Sleep -Milliseconds 300; break }; Start-Sleep -Milliseconds 100 }
+        }
+    } catch { }
+}
+
 # ---- statusline.json ----
 $sl = Resolve-Target (Join-Path $cfg 'statusline.json')
 $exists = Test-Path -LiteralPath $sl
@@ -145,6 +207,8 @@ if ($action -cin 'set', 'format' -and ((To-Json $cur) -cne $currentText -or -not
 }
 $state = if (-not ($five -or $seven)) { 'off' } elseif ($cur['resets_format'] -ceq 'countdown') { 'countdown' } else { 'clock' }
 
+if ($action -ceq 'redraw') { $changed = $true }
+
 # ---- settings.json: refreshInterval for the countdown, plus a nonce bump when statusline.json changed ----
 $unowned = $false
 function Sync-Settings {
@@ -174,12 +238,26 @@ function Sync-Settings {
     # ponytail: digest recheck only; concurrent CC write between recheck and move can be lost
     try { return (Write-Atomic $st $text $before) } catch { [Console]::Error.WriteLine("resets-toggle.ps1: cannot write $st; left unchanged"); return 0 }
 }
+$doneNow = $false
+if ($script:pending) {
+    Remove-Item -LiteralPath (Join-Path $indDir 'ack') -Force -ErrorAction SilentlyContinue
+    $line = Get-DoneLine; [IO.File]::WriteAllText((Join-Path $indDir 'action'), "$line`n")
+    $script:pending = $false; $changed = $true; $doneNow = $true
+}
 if ($action -cne 'get') {
     foreach ($try in 1..3) { $r = Sync-Settings; if ($r -ne 3) { break } }
     if ($r -eq 3) { [Console]::Error.WriteLine('resets-toggle.ps1: settings.json kept changing; refreshInterval/nonce not applied') }
 }
 
-if ($action -ceq 'sync') { exit 0 }
+# Grey again later, detached: the caller gets control back now.
+if ($doneNow) {
+    $grey = Get-GreyScript (Join-Path $indDir 'action') $line
+    $p = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($grey))) }
+    if ($IsWindows) { $p.WindowStyle = 'Hidden' } else { $p.RedirectStandardOutput = '/dev/null' }
+    $savedCfg = $env:CLAUDE_CONFIG_DIR
+    try { $env:CLAUDE_CONFIG_DIR = $cfg; Start-Process @p } catch { } finally { $env:CLAUDE_CONFIG_DIR = $savedCfg }
+}
+if ($action -cin 'sync', 'redraw') { exit 0 }
 $what = if ($five -eq $seven) { 'Reset times on' } else { "5h reset time $($five ? 'on' : 'off'), 7d $($seven ? 'on' : 'off')" }
 $msg = switch ($state) {
     'off' { 'Reset times off.' }

@@ -37,6 +37,7 @@ valid_config() {
     ((.widths//{})|to_entries|all(.value|type=="number" and floor==. and .>=1 and .<=128)) and
     ((.fit|if .==null then {} else . end)|type=="object") and
     ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 3 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
+    ((.indicator|if .==null then {} else . end)|type=="object" and ((.enabled|if .==null then true else . end)|type=="boolean") and ((.done_seconds|if .==null then 3 else . end)|type=="number" and floor==. and .>=1 and .<=3600)) and
     ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and ((.ring.mode|if .==null then "auto" else . end)|IN("auto","color","lab5","slice8","unicode")) and
     ((.resets|if .==null then true else . end)|type=="boolean" or (type=="object" and (keys-["five_hour","seven_day"]|length==0) and all(.[];type=="boolean"))) and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
     ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_word","compact_no_count","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
@@ -450,11 +451,60 @@ assemble_stacked() {
   row1=$r1 row2=$r2
 }
 
+# ---- status dot: grey at rest, red while a mutating action is pending, green for indicator.done_seconds after it ----
+# keep = cells the dot needs at the end of row 1: its two cells and the smallest gap still defended.
+dot_on=1 dot_done=0 dot= dot_ack= budget=0 keep=0 ind_dir=$cache_dir/indicator
+[[ -n ${CLAUDE_STATUSLINE_NO_INDICATOR:-} ]] && dot_on=0
+((dot_on)) && [[ -n $cfg && $(jq -r '.indicator.enabled==false' "$cfg") == true ]] && dot_on=0
+if ((dot_on)); then
+  keep=$((INDICATOR_NOTICEABLE_GAP_CELLS+2))
+  now_s=${CLAUDE_STATUSLINE_NOW:-}; [[ $now_s =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || now_s=$(date +%s)
+  state_files=("$ind_dir/action")
+  if [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY ]]; then
+    state_files+=("$ind_dir/$session_id")
+    # A width change is an action too: this render shows it pending, --settle turns it green once the width stands.
+    if [[ ${COLUMNS:-} =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]]; then
+      prev=; [[ -r $ind_dir/$session_id.cols ]] && read -r prev <"$ind_dir/$session_id.cols"
+      if [[ $prev != "$COLUMNS" ]] && mkdir -p "$ind_dir" 2>/dev/null; then
+        printf '%s\n' "$COLUMNS" >"$ind_dir/$session_id.cols"
+        if [[ -n $prev ]]; then
+          printf 'pending %s %s\n' "$now_s" $$ >"$ind_dir/$session_id"
+          nohup "$BASH" "$_root/scripts/resets-toggle.sh" --settle "$session_id:$$" >/dev/null 2>&1 </dev/null &
+        fi
+      fi
+    fi
+  fi
+  colour=$sep_color red=0
+  for f in "${state_files[@]}"; do
+    [[ -r $f ]] || continue
+    kind= t=; read -r kind t _ <"$f"; [[ $t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]] || continue
+    if [[ $kind == pending ]] && ((now_s-t<INDICATOR_STALE_PENDING_SECONDS)); then
+      red=1 dot_ack=$ind_dir/ack
+      [[ -n ${NO_COLOR:-} ]] || colour=$'\033[38;5;196m'
+    elif [[ $kind == done ]] && ((!red && now_s<t)); then
+      dot_ack=$ind_dir/ack
+      [[ -n ${NO_COLOR:-} ]] || colour=$'\033[38;5;40m'
+    fi
+  done
+  glyph=$INDICATOR_FALLBACK_CODE_POINT_U_2B24
+  for f in "$HOME/Library/Fonts" "$HOME/.local/share/fonts"; do [[ -e $f/$INDICATOR_FONT_FILE_NAME ]] && glyph=$INDICATOR_CODE_POINT_U_FF200; done
+  utf8_char $((glyph)); dot="$colour$CH $reset" # the space is the glyph's second cell
+fi
+# Appends the gap and the dot to row 1, once. The gap is what the row leaves over, at most INDICATOR_FULL_GAP_CELLS.
+add_dot() {
+  ((dot_on && !dot_done)) || return 0; dot_done=1
+  local gap=$INDICATOR_FULL_GAP_CELLS _p
+  if ((budget>0)); then cells "$row1"; ((budget-N-2<gap)) && gap=$((budget-N-2)); ((gap<0)) && gap=0; fi
+  printf -v _p '%*s' "$gap" ''; row1+=$_p$dot
+}
+# Gives up the noticeable gap; false when there is none left to give.
+squeeze() { ((keep>2)) || return 1; keep=2; }
+
 # ---- fit pipeline: try flat then stacked at each stage; stop at the first that fits ----
-emit() { printf '%s\n' "$row1"; [[ -n $row2 ]]&&printf '%s\n' "$row2"; exit 0; }
-fits() { cells "$row1"; ((N<=budget)); }
+emit() { add_dot; printf '%s\n' "$row1"; [[ -n $row2 ]]&&printf '%s\n' "$row2"; [[ -n $dot_ack ]] && : >"$dot_ack"; exit 0; }
+fits() { cells "$row1"; ((N<=budget-keep)); }
 try_layouts() { build; assemble_flat; fits&&return 0; if ((fit_rows>=2)); then assemble_stacked; fits&&return 0; fi; return 1; }
-pad_rows() { cells "$row1"; ((N<budget))&&printf -v _p '%*s' $((budget-N)) ''&&row1+=$_p; if [[ -n $row2 ]]; then cells "$row2"; ((N<budget))&&printf -v _p '%*s' $((budget-N)) ''&&row2+=$_p; fi; }
+pad_rows() { add_dot; cells "$row1"; ((N<budget))&&printf -v _p '%*s' $((budget-N)) ''&&row1+=$_p; if [[ -n $row2 ]]; then cells "$row2"; ((N<budget))&&printf -v _p '%*s' $((budget-N)) ''&&row2+=$_p; fi; }
 
 if ! [[ ${COLUMNS:-} =~ ^[0-9]+$ ]] || ((COLUMNS<=0)); then build; assemble_flat; emit; fi
 budget=$((COLUMNS-STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS-fit_reserve)); ((budget<1))&&budget=1
@@ -481,7 +531,11 @@ shrink_layout() { # $1 = flat|stacked. Sets scale and rows on success.
 # Rings do not shrink and cost two cells each, so they are the last thing to give up: walk the whole ladder with
 # rings on before falling through to the stages that drop the indicators.
 if [[ $indicator_style == ring ]]; then
-  for step in $ladder; do F+="$step "; try_layouts&&{ pad_rows; emit; }; done
+  for step in $ladder; do
+    [[ $step == *_segment ]]&&squeeze&&try_layouts&&{ pad_rows; emit; }
+    F+="$step "; try_layouts&&{ pad_rows; emit; }
+  done
+  squeeze&&try_layouts&&{ pad_rows; emit; }
   F=" "; total=0
 fi
 if ((total>0)); then
@@ -494,6 +548,7 @@ if ((total>0)); then
     [[ " $ladder " == *" $step "* ]]||continue
     F+="$step "; shrink_layout flat&&{ pad_rows; emit; }
   done
+  squeeze&&{ shrink_layout flat&&{ pad_rows; emit; }; ((fit_rows>=2))&&shrink_layout stacked&&{ pad_rows; emit; }; }
   F=" "
 fi
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
@@ -505,6 +560,18 @@ fi
 scale_num=1 scale_den=1 bars_off=1
 try_layouts&&{ pad_rows; emit; }
 # Stage 5: exclusion ladder again without bars, one step at a time, re-measured after each.
-for step in $ladder; do F+="$step "; try_layouts&&{ pad_rows; emit; }; done
-# Floor: nothing left to give; Claude Code truncates the overflow.
-build; assemble_flat; emit
+for step in $ladder; do
+  [[ $step == *_segment ]]&&squeeze&&try_layouts&&{ pad_rows; emit; }
+  F+="$step "; try_layouts&&{ pad_rows; emit; }
+done
+# Floor: nothing left to give; Claude Code truncates the overflow. The dot is never dropped, so segments go from the
+# end until it fits.
+build; assemble_flat
+if ((dot_on)); then
+  squeeze
+  while ! fits; do
+    ((${#seg_top[@]}>1)) || { row1=; break; }
+    last=$((${#seg_top[@]}-1)); unset "seg_top[$last]" "seg_bot[$last]"; assemble_flat
+  done
+fi
+emit

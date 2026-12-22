@@ -2,6 +2,8 @@
 # resets-toggle.sh contract. Twin of test-resets-toggle.ps1: the expected strings and JSON below are copy-identical
 # in both files, so both scripts are held to the same output. Runs in a temp HOME; never the real profile.
 set -euo pipefail
+# The status dot has its own test (test_indicator.py); these compare the line and the files without it.
+export CLAUDE_STATUSLINE_NO_INDICATOR=1
 
 Usage() {
   printf 'Usage: %s [-h|--help]\n' "${0##*/}"

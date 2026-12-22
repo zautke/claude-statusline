@@ -83,10 +83,16 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
         if ($null -ne $cfg.style -and ($cfg.style -isnot [string] -or $cfg.style -cnotin 'bar', 'ring')) { throw 'invalid style' }
+        if ($null -ne $cfg.indicator) {
+            if ($cfg.indicator -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid indicator' }
+            if ($null -ne $cfg.indicator.enabled -and $cfg.indicator.enabled -isnot [bool]) { throw 'invalid indicator.enabled' }
+            $d = $cfg.indicator.done_seconds
+            if ($null -ne $d -and (-not (Test-Int $d) -or $d -lt 1 -or $d -gt 3600)) { throw 'invalid indicator.done_seconds' }
+        }
         if ($null -ne $cfg.ring) {
             if ($cfg.ring -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid ring' }
             if ($null -ne $cfg.ring.grey -and (-not (Test-Int $cfg.ring.grey) -or $cfg.ring.grey -lt 0 -or $cfg.ring.grey -gt 255)) { throw 'invalid ring.grey' }
-            if ($null -ne $cfg.ring.mode -and ($cfg.ring.mode -isnot [string] -or $cfg.ring.mode -cnotin 'auto', 'color', 'lab5', 'slice8', 'unicode')) { throw 'invalid ring.mode' }
+        if ($null -ne $cfg.ring.mode -and ($cfg.ring.mode -isnot [string] -or $cfg.ring.mode -cnotin 'auto', 'color', 'lab5', 'slice8', 'unicode')) { throw 'invalid ring.mode' }
         }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
         if ($null -ne $cfg.fable.max_stale_seconds -and $cfg.fable.max_stale_seconds -lt 60) { throw 'invalid fable.max_stale_seconds' }
@@ -612,12 +618,83 @@ function Assemble-Stacked {
 }
 
 # ---- fit pipeline: try flat then stacked at each stage; stop at the first that fits ----
-function Emit { [Console]::WriteLine($script:row1); if ($script:row2) { [Console]::WriteLine($script:row2) }; exit 0 }
-function Test-Fits { return ((Get-Cells $script:row1) -le $budget) }
+# Appends the gap and the dot to row 1, once. The gap is what the row leaves over, at most INDICATOR_FULL_GAP_CELLS.
+function Add-Dot {
+    if (-not $dotOn -or $script:dotDone) { return }
+    $script:dotDone = $true
+    $gap = $INDICATOR_FULL_GAP_CELLS
+    if ($budget -gt 0) { $gap = [math]::Max(0, [math]::Min($gap, $budget - (Get-Cells $script:row1) - 2)) }
+    $script:row1 += (' ' * $gap) + $dot
+}
+# Gives up the noticeable gap; false when there is none left to give.
+function Step-Squeeze { if ($script:keep -le 2) { return $false }; $script:keep = 2; return $true }
+function Emit {
+    Add-Dot
+    [Console]::WriteLine($script:row1); if ($script:row2) { [Console]::WriteLine($script:row2) }
+    if ($dotAck) { try { [IO.File]::WriteAllText($dotAck, '') } catch { } }
+    exit 0
+}
+function Test-Fits { return ((Get-Cells $script:row1) -le ($budget - $script:keep)) }
 function Try-Layouts { Build; Assemble-Flat; if (Test-Fits) { return $true }; if ($fitRows -ge 2) { Assemble-Stacked; if (Test-Fits) { return $true } }; return $false }
 function Pad-Rows {
+    Add-Dot
     $n = Get-Cells $script:row1; if ($n -lt $budget) { $script:row1 += ' ' * ($budget - $n) }
     if ($script:row2) { $n = Get-Cells $script:row2; if ($n -lt $budget) { $script:row2 += ' ' * ($budget - $n) } }
+}
+
+# ---- status dot: grey at rest, red while a mutating action is pending, green for indicator.done_seconds after it ----
+# keep = cells the dot needs at the end of row 1: its two cells and the smallest gap still defended.
+$dotOn = -not $env:CLAUDE_STATUSLINE_NO_INDICATOR -and -not ($cfg -and $cfg.indicator.enabled -is [bool] -and -not $cfg.indicator.enabled)
+$script:dotDone = $false; $script:keep = 0; $dot = ''; $dotAck = ''; $budget = 0
+function Start-IndicatorSettle([string]$sessionToken) {
+    $p = @{ FilePath = (Get-Process -Id $PID).Path; ArgumentList = @('-NoProfile', '-NonInteractive', '-File', "`"$(Join-Path $PSScriptRoot 'resets-toggle.ps1')`"", '--settle', $sessionToken) }
+    if ($IsWindows) { $p.WindowStyle = 'Hidden' } else { $p.RedirectStandardOutput = '/dev/null' }
+    try { Start-Process @p } catch { }
+}
+if ($dotOn) {
+    $script:keep = $INDICATOR_NOTICEABLE_GAP_CELLS + 2
+    $indDir = Join-Path $cacheRoot 'claude-statusline/indicator'
+    $nowSeconds = 0L
+    if (-not ($env:CLAUDE_STATUSLINE_NOW -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [long]::TryParse($env:CLAUDE_STATUSLINE_NOW, [ref]$nowSeconds))) { $nowSeconds = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+    $stateFiles = @(Join-Path $indDir 'action')
+    if ($j.session_id -match $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY) {
+        $sessionState = Join-Path $indDir $j.session_id
+        $stateFiles += $sessionState
+        # A width change is an action too: this render shows it pending, --settle turns it green once the width stands.
+        $cols = 0
+        if ($env:COLUMNS -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { $cols = [int]$env:COLUMNS } else { try { $cols = [Console]::WindowWidth } catch { $cols = 0 } }
+        if ($cols -gt 0) {
+            $colsFile = "$sessionState.cols"
+            $prev = if (Test-Path -LiteralPath $colsFile) { "$(Get-Content -LiteralPath $colsFile -TotalCount 1)" } else { '' }
+            if ($prev -ne "$cols") {
+                try {
+                    New-Item -ItemType Directory -Force -Path $indDir -ErrorAction Stop | Out-Null
+                    [IO.File]::WriteAllText($colsFile, "$cols`n")
+                    if ($prev) {
+                        [IO.File]::WriteAllText($sessionState, "pending $nowSeconds $PID`n")
+                        Start-IndicatorSettle "$($j.session_id):$PID"
+                    }
+                } catch { }
+            }
+        }
+    }
+    $colour = $C_SEP; $red = $false
+    foreach ($f in $stateFiles) {
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        $kind, $t, $null = "$(Get-Content -LiteralPath $f -TotalCount 1)" -split ' ', 3
+        if ($t -notmatch $NON_NEGATIVE_INTEGER_DIGITS_ONLY) { continue }
+        if ($kind -ceq 'pending' -and ($nowSeconds - [long]$t) -lt $INDICATOR_STALE_PENDING_SECONDS) {
+            $red = $true; $dotAck = Join-Path $indDir 'ack'
+            if (-not $noColor) { $colour = "$ESC[38;5;196m" }
+        } elseif ($kind -ceq 'done' -and -not $red -and $nowSeconds -lt [long]$t) {
+            $dotAck = Join-Path $indDir 'ack'
+            if (-not $noColor) { $colour = "$ESC[38;5;40m" }
+        }
+    }
+    # The dot's own glyph is in the Windows Terminal ring font and in Statusline Dot.
+    $glyph = $INDICATOR_FALLBACK_CODE_POINT_U_2B24
+    if (($indicatorStyle -eq 'ring' -and $ringMode -eq 'color') -or (Test-Path -LiteralPath (Join-Path $HOME "Library/Fonts/$INDICATOR_FONT_FILE_NAME")) -or (Test-Path -LiteralPath (Join-Path $HOME ".local/share/fonts/$INDICATOR_FONT_FILE_NAME"))) { $glyph = $INDICATOR_CODE_POINT_U_FF200 }
+    $dot = "$colour$([char]::ConvertFromUtf32($glyph)) $R" # the space is the glyph's second cell
 }
 
 $columns = 0
@@ -645,7 +722,11 @@ $total = ($widths | Measure-Object -Sum).Sum
 # Rings do not shrink, so they are the last thing to give up: walk the whole ladder with rings on before falling
 # through to the stages that drop the indicators.
 if ($indicatorStyle -eq 'ring') {
-    foreach ($step in $ladder) { $script:F[$step] = $true; if (Try-Layouts) { Pad-Rows; Emit } }
+    foreach ($step in $ladder) {
+        if ($step -like '*_segment' -and (Step-Squeeze) -and (Try-Layouts)) { Pad-Rows; Emit }
+        $script:F[$step] = $true; if (Try-Layouts) { Pad-Rows; Emit }
+    }
+    if ((Step-Squeeze) -and (Try-Layouts)) { Pad-Rows; Emit }
     $script:F = @{}; $total = 0
 }
 # Largest shared ratio in [floor, full] whose layout fits; fits is monotonic in the ratio, so binary search.
@@ -673,6 +754,10 @@ if ($total -gt 0) {
         if ($step -notin $ladder) { continue }
         $script:F[$step] = $true; if (Shrink-Layout 'flat') { Pad-Rows; Emit }
     }
+    if (Step-Squeeze) {
+        if (Shrink-Layout 'flat') { Pad-Rows; Emit }
+        if ($fitRows -ge 2 -and (Shrink-Layout 'stacked')) { Pad-Rows; Emit }
+    }
     $script:F = @{}
 }
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
@@ -684,6 +769,18 @@ if ($fitRows -ge 2 -and $total -gt 0) {
 $script:scaleNum = 1; $script:scaleDen = 1; $script:barsOff = $true
 if (Try-Layouts) { Pad-Rows; Emit }
 # Stage 5: exclusion ladder again without bars, one step at a time, re-measured after each.
-foreach ($step in $ladder) { $script:F[$step] = $true; if (Try-Layouts) { Pad-Rows; Emit } }
-# Floor: nothing left to give; Claude Code truncates the overflow.
-Build; Assemble-Flat; Emit
+foreach ($step in $ladder) {
+    if ($step -like '*_segment' -and (Step-Squeeze) -and (Try-Layouts)) { Pad-Rows; Emit }
+    $script:F[$step] = $true; if (Try-Layouts) { Pad-Rows; Emit }
+}
+# Floor: nothing left to give; Claude Code truncates the overflow. The dot is never dropped, so segments go from the
+# end until it fits.
+Build; Assemble-Flat
+if ($dotOn) {
+    [void](Step-Squeeze)
+    while (-not (Test-Fits)) {
+        if ($segTop.Count -le 1) { $script:row1 = ''; break }
+        $script:segTop.RemoveAt($segTop.Count - 1); $script:segBot.RemoveAt($segBot.Count - 1); Assemble-Flat
+    }
+}
+Emit

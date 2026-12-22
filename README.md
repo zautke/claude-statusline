@@ -208,6 +208,8 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `style` | `"bar"` | `"bar"` or `"ring"` |
 | `ring.mode` | `"auto"` | `"color"`: the two-cell ring with a grey track in Windows Terminal, needs `lab/radial/fonts/StatuslineRingsWin.ttf` installed and `Statusline Rings Win` added to the profile's `font.face` list, e.g. `"VictorMono Nerd Font Mono, Statusline Rings Win"`. `"slice8"`: Nerd Font pie, one cell, 9 steps. `"unicode"`: `○◔◑◕●`, any font. `"lab5"`: two-cell ring with a grey track, needs the font in `lab/radial/`; use `color` in Windows Terminal. `"auto"`: in Windows Terminal `color` when the profile lists its font, else `slice8` with a Nerd Font; otherwise `unicode` on Windows and `lab5` elsewhere |
 | `ring.grey` | `76` | Grey of the `lab5` track, 0–255; `color` has 76 built into its font |
+| `indicator.enabled` | `true` | Status dot after the last segment: grey at rest, red while a reset-time toggle or a terminal resize is pending, green once done. Its glyph is in `lab/radial/fonts/StatuslineDot.ttf` (and in `StatuslineRingsWin.ttf`); without it `⬤` is drawn |
+| `indicator.done_seconds` | `3` | Seconds the dot stays green, 1 to 3600 |
 | `resets` | `true` | Show reset times on the 5h and 7d slots; per slot: `{"five_hour": true, "seven_day": false}` |
 | `resets_format` | `"clock"` | `"clock"` (`10:40p`, `F20\|2:00p`) or `"countdown"` (`2h13m`, `4d6h`) |
 | `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |

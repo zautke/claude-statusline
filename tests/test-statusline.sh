@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The status dot has its own test (test_indicator.py); these compare the line and the files without it.
+export CLAUDE_STATUSLINE_NO_INDICATOR=1
 
 Usage() {
   printf 'Usage: %s [-h|--help]\n' "${0##*/}"
