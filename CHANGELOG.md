@@ -7,11 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-21
+
 ### Added
 
 - `compact` slot: how much of the context is used before auto-compact fires, `(OFF)` when auto-compact is off, hidden when off with `displayCompactionWhenAutoIsOff: false`; exclusion ladder steps `compact_short` (`cpt`), `compact_label`, `compact_segment` (`feat/compact-slot`)
   - 183 · [43d541b](https://github.com/zautke/claude-statusline/commit/43d541b1526caae19bc615e3bdd10d014eb00d56) docs(changelog): task bullet for feat/compact-slot
   - 184 · [30be205](https://github.com/zautke/claude-statusline/commit/30be2050356d786d728f0b161edc558f7f37deb1) feat(statusline): compact slot shows usage up to auto-compact
+  - 185 · [6b5b3d7](https://github.com/zautke/claude-statusline/commit/6b5b3d71bee57c99298ff279731a6c4f2eb98321) docs(statusline): document the compact slot and run its tests in CI
 
 ## [3.6.4] - 2026-12-21
 
@@ -196,8 +199,9 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/v3.6.4...HEAD
-[3.6.4]: https://github.com/zautke/claude-statusline/releases/tag/v3.6.4
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...HEAD
+[3.7.0]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.4...claude-statusline@3.7.0
+[3.6.4]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.3...claude-statusline@3.6.4
 [3.6.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.2...claude-statusline@3.6.3
 [3.6.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.1...claude-statusline@3.6.2
 [3.6.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.6.0...claude-statusline@3.6.1
