@@ -172,6 +172,20 @@ def cases(run):
         yield "ring at 69% left", lambda: ring((50400, 700), 25, 69, "151;164;23")
         yield "ring at 0% left is all grey", lambda: ring((190000, 0), 95, 0, "180;0;0")
 
+    def same_hue(used):
+        """The gauge that drains uses the scale of those that fill, reversed: N% left has the hue of (100 - N)% used."""
+        styles = ["bar"] if os.name == "nt" else ["bar", "ring"]
+        for style in styles:
+            got = run({"segments": ["context", "compact"], "style": style}, payload(used * 10000, 0, used, 1000000), color=True, reported="1000000")
+            ctx, room = got.split(" ● ")
+            number = lambda part, n: re.search(rf"38;2;([\d;]+)m{n}%", part)[1]
+            assert number(ctx, used) == number(room, 100 - used), f"{used}% used, {style}: {got!r}"
+            if style == "ring":
+                drawn = lambda part: set(re.findall(r"38;2;([\d;]+)m[\U000ff000-\U000ff0ff]", part)) - {"76;76;76"}
+                assert drawn(ctx) == drawn(room) == {number(ctx, used)}, f"{used}% used, ring: {got!r}"
+    for used in range(0, 101, 10 if os.name == "nt" else 1):
+        yield f"hue of {used}% used equals {100 - used}% left", lambda u=used: same_hue(u)
+
     def step(name, want, **kw):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
         got = run(cfg, cols=6, **kw)
