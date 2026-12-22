@@ -37,9 +37,6 @@ $ANSI_ESCAPE_SEQUENCE_START = "`e\["
 # Test masking: the number in the disk segment (free space moves between renders on a busy machine).
 $DISK_SEGMENT_NUMBER_INTEGER_WITH_OPTIONAL_ONE_DECIMAL = '[0-9]+([.][0-9])?'
 
-# Reset times on the 5h/7d slots: the reset glyph.
-$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW = '↻'
-
 # Fixed day codes for the 7d clock format, indexed Sunday = 0 through Saturday = 6 (no locale).
 $WEEKDAY_CODES_SUNDAY_FIRST_Su_M_T_W_R_F_Sa = @('Su', 'M', 'T', 'W', 'R', 'F', 'Sa')
 

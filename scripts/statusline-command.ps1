@@ -44,7 +44,7 @@ $fableWidth = 12
 $fableRefreshSeconds = 600
 $fableMaxStale = 86400
 $fitReserve = 0
-$minBarCells = 5
+$minBarCells = 3
 $configPath = Join-Path $configDir 'statusline.json'
 if (Test-Path -LiteralPath $configPath) {
     try {
@@ -76,7 +76,10 @@ if (Test-Path -LiteralPath $configPath) {
             if ($cfg.widths -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid widths' }
             foreach ($p in $cfg.widths.PSObject.Properties) { if (-not (Test-Int $p.Value) -or $p.Value -lt 1 -or $p.Value -gt 128) { throw 'invalid widths' } }
         }
-        if ($null -ne $cfg.resets -and $cfg.resets -isnot [bool]) { throw 'invalid resets' }
+        if ($null -ne $cfg.resets -and $cfg.resets -isnot [bool]) {
+            if ($cfg.resets -isnot [System.Management.Automation.PSCustomObject]) { throw 'invalid resets' }
+            foreach ($p in $cfg.resets.PSObject.Properties) { if ($p.Name -cnotin 'five_hour', 'seven_day' -or $p.Value -isnot [bool]) { throw 'invalid resets' } }
+        }
         if ($null -ne $cfg.displayCompactionWhenAutoIsOff -and $cfg.displayCompactionWhenAutoIsOff -isnot [bool]) { throw 'invalid displayCompactionWhenAutoIsOff' }
         if ($null -ne $cfg.resets_format -and ($cfg.resets_format -isnot [string] -or $cfg.resets_format -cnotin 'clock', 'countdown')) { throw 'invalid resets_format' }
         if ($null -ne $cfg.fable.refresh_seconds -and $cfg.fable.refresh_seconds -lt 60) { throw 'invalid fable.refresh_seconds' }
@@ -86,11 +89,16 @@ if (Test-Path -LiteralPath $configPath) {
         if ($cfg.fit.min_bar_cells) { $minBarCells = [int]$cfg.fit.min_bar_cells }
         if ($cfg.fable.refresh_seconds) { $fableRefreshSeconds = [int64]$cfg.fable.refresh_seconds }
         if ($cfg.fable.max_stale_seconds) { $fableMaxStale = [int64]$cfg.fable.max_stale_seconds }
-    } catch { $cfg = $null; $fableModel = 'Fable'; $fableLabel = 'Fable'; $fableWidth = 12; $fitReserve = 0; $minBarCells = 5; $fableRefreshSeconds = 600; $fableMaxStale = 86400 }
+    } catch { $cfg = $null; $fableModel = 'Fable'; $fableLabel = 'Fable'; $fableWidth = 12; $fitReserve = 0; $minBarCells = 3; $fableRefreshSeconds = 600; $fableMaxStale = 86400 }
 }
 # Reset-time mode: off | clock | countdown.
-$resetsMode = 'clock'
-if ($cfg) { if ($cfg.resets -eq $false) { $resetsMode = 'off' } elseif ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format } }
+# Whether each slot shows its reset time (resets: a boolean for both, or an object per slot; a missing key means shown).
+$resetsMode = 'clock'; $fiveOn = $true; $sevenOn = $true
+if ($cfg) {
+    if ($cfg.resets_format) { $resetsMode = [string]$cfg.resets_format }
+    if ($cfg.resets -is [bool]) { $fiveOn = $sevenOn = $cfg.resets }
+    elseif ($null -ne $cfg.resets) { $fiveOn = $cfg.resets.five_hour ?? $true; $sevenOn = $cfg.resets.seven_day ?? $true }
+}
 # Labels, bar widths and segment order, as in the Bash renderer ($cfg is $null when the file is absent or invalid).
 $L = @{ context = 'ctx'; compact = ''; disk = 'disk'; tmp = '/tmp'; five_hour = '5h'; seven_day = '7d'; fable = 'Fable' }
 $Wd = @{ context = 12; compact = 12; disk = 12; tmp = 15; five_hour = 12; seven_day = 12; fable = 12 }
@@ -196,10 +204,10 @@ $C_MODEL = "$ESC[1;38;5;75m"            # bold blue, as the Bash renderer
 $C_LABEL = "$ESC[38;5;240m"             # dim gray labels
 $C_SEP   = "$ESC[38;5;237m"             # separator pipe
 $C_VAL   = "$ESC[38;5;243m"             # dim value text
-$C_EMPTY = "$ESC[38;5;59m"              # medium gray empty cells
+$C_TRACK = "$ESC[48;2;76;76;76m"         # grey track behind a bar, the grey of the Bash renderer's rings
 # NO_COLOR (https://no-color.org): plain text, as in the Bash renderer.
 $noColor = [bool]$env:NO_COLOR
-if ($noColor) { $R = ''; $C_MODEL = ''; $C_LABEL = ''; $C_SEP = ''; $C_VAL = ''; $C_EMPTY = '' }
+if ($noColor) { $R = ''; $C_MODEL = ''; $C_LABEL = ''; $C_SEP = ''; $C_VAL = '' }
 # Ctrl+click links (OSC 8) over the 5h and 7d percentages (the N% inside the parentheses), built once. None under tmux, WSL or NO_COLOR, without the
 # URL-handler marker, or unless the config dir is ~/.claude or ~/.claude-<name> (then &profile=<name>).
 $id = ConvertFrom-StringData (Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/identity.env'))
@@ -246,20 +254,20 @@ function Format-Bytes([long]$b) {
 # $heat, when set, is the heat of the whole filled part: a gauge that drains is one colour, reddening as it shrinks.
 function Get-Bar([int]$pct, [int]$width = 20, [int]$heat = -1) {
     $pct = [math]::Max(0, [math]::Min(100, $pct))
-    # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
-    $full = [int][math]::Floor(($pct * $width + 50) / 100)
-    if ($pct -gt 0 -and $full -eq 0) { $full = 1 }
-    $out = "["
-    for ($i = 0; $i -lt $full; $i++) {
+    # Eighths of a cell. The partial cell and the track share one background, so nothing shows between them. Any use at
+    # all draws a sliver, and only 100% fills the bar. Without colour the track is drawn as ░.
+    $n = [int][math]::Floor(($pct * $width * 8 + 50) / 100)
+    if ($pct -gt 0 -and $n -eq 0) { $n = 1 }
+    if ($pct -lt 100 -and $n -ge $width * 8) { $n = $width * 8 - 1 }
+    $full = [int][math]::Floor($n / 8); $part = ('', '▏', '▎', '▍', '▌', '▋', '▊', '▉')[$n % 8]
+    $drawn = $full + [int]($part -ne '')
+    if ($noColor) { return ('█' * $full) + $part + ('░' * ($width - $drawn)) }
+    $out = $C_TRACK
+    for ($i = 0; $i -lt $drawn; $i++) {
         $pos = if ($heat -ge 0) { $heat } else { [int][math]::Floor($i * 100 / $width) }
-        $out += "$(Get-CellColor $pos)█"
+        $out += "$(Get-CellColor $pos)$($i -lt $full ? '█' : $part)"
     }
-    if ($full -lt $width) {
-        $out += $C_EMPTY
-        $out += '░' * ($width - $full)
-    }
-    $out += "${R}]"
-    return $out
+    return $out + (' ' * ($width - $drawn)) + $R
 }
 
 function Get-Sep { return "${C_SEP} ● ${R}" }
@@ -409,7 +417,7 @@ $sevenPct = if ($null -ne $rl7d) { [int][math]::Round($rl7d) } else { $null }
 $nowEpoch = 0L
 if (-not ($env:CLAUDE_STATUSLINE_NOW -match $NON_NEGATIVE_INTEGER_DIGITS_ONLY -and [long]::TryParse($env:CLAUDE_STATUSLINE_NOW, [ref]$nowEpoch))) { $nowEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Get-ResetText($at, [string]$slot) {
-    if ($resetsMode -eq 'off' -or -not ($at -is [int] -or $at -is [long] -or $at -is [double] -or $at -is [decimal])) { return '' }
+    if (-not ($at -is [int] -or $at -is [long] -or $at -is [double] -or $at -is [decimal])) { return '' }
     if ($at -lt 0 -or $at -gt $RESETS_AT_LATEST_RENDERABLE_EPOCH_SECONDS_9999_12_31_23_59_00_UTC) { return '' }
     $up = [long]([math]::Ceiling([double]$at / 60) * 60)
     if ($resetsMode -eq 'clock') {
@@ -420,12 +428,12 @@ function Get-ResetText($at, [string]$slot) {
         $m = [math]::Max(0L, [long][math]::Ceiling(($up - $nowEpoch) / 60.0))
         $s = if ($m -ge 1440) { "$([math]::Floor($m / 1440))d$([math]::Floor($m % 1440 / 60))h" } elseif ($m -ge 60) { "$([math]::Floor($m / 60))h$($m % 60)m" } else { "${m}m" }
     }
-    return "$RESET_TIME_GLYPH_CLOCKWISE_OPEN_CIRCLE_ARROW$s"
+    return $s
 }
-# Appended to a 5h/7d slot's values: the reset text, if any and resets are on.
-function Get-ResetTail([string]$text) { if ($resetsMode -ne 'off' -and $text) { return " ${C_VAL}${text}${R}" } else { return '' } }
-$fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h')
-$sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d')
+# Appended to a 5h/7d slot's values: the reset text, if any and shown for that slot.
+function Get-ResetTail([string]$text, [bool]$on) { if ($on -and $text) { return " ${C_VAL}${text}${R}" } else { return '' } }
+$fiveTail = Get-ResetTail (Get-ResetText $j.rate_limits.five_hour.resets_at '5h') $fiveOn
+$sevenTail = Get-ResetTail (Get-ResetText $j.rate_limits.seven_day.resets_at '7d') $sevenOn
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
 $defaultLadder = @('compact_int','compact_word','compact_no_count','resets','disk_label','compact_short','ctx_int','no_parens','disk_int','ctx_no_total','no_free','fable_short','disk_value','ctx_no_used','fable_label','fable_segment','seven_label','five_label','ctx_label','compact_label','compact_segment','seven_segment','five_segment')
@@ -576,6 +584,14 @@ function Shrink-Layout([string]$layout) {
 if ($total -gt 0) {
     if (Shrink-Layout 'flat') { Pad-Rows; Emit }
     if ($fitRows -ge 2 -and (Shrink-Layout 'stacked')) { Pad-Rows; Emit }
+}
+# Stage 2b: the words of the compact label go before any bar does.
+if ($total -gt 0) {
+    foreach ($step in 'compact_int', 'compact_word', 'compact_no_count') {
+        if ($step -notin $ladder) { continue }
+        $script:F[$step] = $true; if (Shrink-Layout 'flat') { Pad-Rows; Emit }
+    }
+    $script:F = @{}
 }
 # Stage 3 (two rows only): keep the bars. Walk the ladder with bars at the best size that fits each step.
 if ($fitRows -ge 2 -and $total -gt 0) {

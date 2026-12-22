@@ -59,17 +59,18 @@ This is the reason the project exists. Every render follows the pipeline below a
 ```mermaid
 flowchart LR
     A["Full bars<br>one row, then two rows"] -- "too wide" --> B["Shrink all bars by the<br>same ratio, down to<br>min_bar_cells"]
-    B -- "too wide" --> C["Ladder with bars kept<br>two-row layout only"]
+    B -- "too wide" --> G["Shorten the words of<br>the compact label"]
+    G -- "too wide" --> C["Ladder with bars kept<br>two-row layout only"]
     C -- "too wide" --> D["Drop bars<br>percentages keep<br>the heat colour"]
     D -- "too wide" --> E["Exclusion ladder<br>one step at a time,<br>re-measured each step"]
     E -- "nothing left" --> F["Floor"]
 ```
 
-The two-row stages apply only when `fit.rows` is `2`: labels and bars go on the top row, values below, aligned in columns. The shrink stage uses a binary search to find the largest common ratio, so every bar keeps its proportions. A bar configured below `min_bar_cells` is exempt from that floor. With the ring style, the whole ladder is walked with the rings kept before they are dropped.
+The two-row stages apply only when `fit.rows` is `2`: labels and bars go on the top row, values below, aligned in columns. Bars are drawn in eighths of a cell on a grey track, so a 3-cell bar still has 24 levels. The shrink stage uses a binary search to find the largest common ratio, so every bar keeps its proportions. A bar configured below `min_bar_cells` is exempt from that floor. With the ring style, the whole ladder is walked with the rings kept before they are dropped.
 
 ### The ladder
 
-After the bars are gone, these steps are applied one at a time, in this order. Each one saves a few cells:
+After the bars are gone (steps 1 to 3 are tried before that), these steps are applied one at a time, in this order. Each one saves a few cells:
 
 | # | Step | What it removes |
 |---|---|---|
@@ -104,10 +105,10 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░] 413.6K/1M (41%) ● compact @ 467.0K [█░░░░░░░░░░] (11%) ● disk [██████████░] 37.0G free ● 5h [████░░░░░░░] (39%) ↻1:20a ● 7d [██████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░] (15%)
-195  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
-165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
-140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+235  Opus 5.6 ● …/dev/acme-api ● ctx ████▉░░░░░░░ 413.6K/1M (41%) ● compact @ 467.0K █▍░░░░░░░░░░ (11%) ● disk ███████████░ 37.0G free ● 5h ████▋░░░░░░░ (39%) 1:20a ● 7d ██████▉░░░░░ (57%) R24|12:00a ● Fable █▊░░░░░░░░░░ (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx ██▌░░░ 413.6K/1M (41%) ● compact @ 467.0K ▋░░░░░ (11%) ● disk █████▌ 37.0G free ● 5h ██▍░░░ (39%) 1:20a ● 7d ███▍░░ (57%) R24|12:00a ● Fable ▉░░░░░ (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx █▎░ 413.6K/1M (41%) ● compact ▍░░ (11%) ● disk ██▊ 37.0G free ● 5h █▏░ (39%) 1:20a ● 7d █▊░ (57%) R24|12:00a ● Fable ▌░░ (15%)
+140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) 1:20a ● 7d (57%) R24|12:00a ● Fable (15%)
 112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (11%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
 100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 11% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
  88  Opus 5.6 ● …/dev/acme-api ● ctx 414K 41% ● cpt 11% ● 37G ● 5h 39% ● 7d 57% ● F 15%
@@ -121,8 +122,8 @@ This is the actual renderer output for one session at shrinking terminal widths.
 With `"fit": {"rows": 2}`, bars survive in a 112-column pane:
 
 ```text
-Opus 5.6 ● …/dev/acme-api ● ctx [██░░░] ● cpt [█░░░░] ● [█████]    ● 5h [██░░░] ● 7d [███░░] ● Fable [█░░░░]
-         ●                ● 414K/1M 41% ● 11%         ● 37.0G free ● 39%        ● 57%        ● 15%
+Opus 5.6 ● …/dev/acme-api ● ctx ██░░░       ● compact ▌░░░░ ● disk ████▋ ● 5h ██░░░ ● 7d ██▉░░ ● Fable ▊░░░░
+         ●                ● 413.6K/1M (41%) ● (11%)         ● 37.0G free ● (39%)    ● (57%)    ● (15%)
 ```
 
 Fitting does not stop at a few fixed breakpoints. The line is measured again after every step, down to the cell, so it fills the space it has.
@@ -191,7 +192,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
   "resets": true,
   "resets_format": "clock",
   "displayCompactionWhenAutoIsOff": true,
-  "fit": {"reserve": 0, "min_bar_cells": 5, "rows": 1},
+  "fit": {"reserve": 0, "min_bar_cells": 3, "rows": 1},
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
   "usage_guard": {"enabled": true, "inject": true,
                   "rules": [{"at": 70, "action": "note", "message": "5h usage is high: prefer cheap steps."},
@@ -205,12 +206,12 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `labels` | `ctx`, `compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
-| `resets` | `true` | Show reset times on the 5h and 7d slots |
-| `resets_format` | `"clock"` | `"clock"` (`↻10:40p`, `↻F20\|2:00p`) or `"countdown"` (`↻2h13m`, `↻4d6h`) |
+| `resets` | `true` | Show reset times on the 5h and 7d slots; per slot: `{"five_hour": true, "seven_day": false}` |
+| `resets_format` | `"clock"` | `"clock"` (`10:40p`, `F20\|2:00p`) or `"countdown"` (`2h13m`, `4d6h`) |
 | `displayCompactionWhenAutoIsOff` | `true` | `false` hides the `compact` segment while auto-compact is off, instead of showing `(OFF)` |
 | `fit.rows` | `1` | `2` allows the two-row layout |
 | `fit.reserve` | `0` | Cells to leave free at the right edge, 0–200 |
-| `fit.min_bar_cells` | `5` | Bars are not shrunk below this many cells; below it they are dropped |
+| `fit.min_bar_cells` | `3` | Bars are not shrunk below this many cells. A cell shows eighths, so 3 cells have 24 levels |
 | `fit.ladder` | as in the table above | The ladder steps, in order. An unknown step name makes the file invalid |
 | `fable.model` | `"Fable"` | Prefix of the model name in the weekly-scoped limit to show |
 | `fable.refresh_seconds` | `600` | How often to refresh in the background (at least 60) |
@@ -235,21 +236,21 @@ If your `statusline.json` has its own `segments` or `fit.ladder`, add `compact` 
 Each 5h and 7d slot shows when its window resets. The clock values below are in UTC; on your machine they are in local time.
 
 ```text
-5h [██░░░░░░░░░░] (20%) ↻10:13p ● 7d [████░░░░░░░░] (30%) ↻M16|2:00a     clock (default)
-5h [██░░░░░░░░░░] (20%) ↻2h13m ● 7d [████░░░░░░░░] (30%) ↻4d6h          countdown
+5h ██▍░░░░░░░░░ (20%) 10:13p ● 7d ███▋░░░░░░░░ (30%) M16|2:00a     clock (default)
+5h ██▍░░░░░░░░░ (20%) 2h13m ● 7d ███▋░░░░░░░░ (30%) 4d6h          countdown
 ```
 
-- **clock**: 5h as 12-hour local time, `↻10:13p` (hour without a leading zero, then `a` or `p`; midnight is `12:00a`, noon `12:00p`). 7d as day code, day of month and time, for example `↻F20|2:00p`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
-- **countdown**: `↻2h13m`, `↻42m`, `↻4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
+- **clock**: 5h as 12-hour local time, `10:13p` (hour without a leading zero, then `a` or `p`; midnight is `12:00a`, noon `12:00p`). 7d as day code, day of month and time, for example `F20|2:00p`. Day codes are `M T W R F Sa Su`, where `R` is Thursday. Times are rounded up to the next minute.
+- **countdown**: `2h13m`, `42m`, `4d6h`. Choosing countdown sets `statusLine.refreshInterval` to 60 if none is set, so the countdown keeps ticking while Claude Code is idle. Switching back removes it only if it is still exactly 60.
 
-There are four ways to toggle. All of them change only `resets` and `resets_format`:
+The two slots are independent: `"resets": {"five_hour": true, "seven_day": false}` shows only the 5h time, and `true` or `false` sets both. There are four ways to toggle. All of them change only `resets` and `resets_format`:
 
 | How | Does | Needs |
 |---|---|---|
-| `/statusline-resets [toggle\|on\|off\|clock\|countdown\|status]` | Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
-| `ctrl+x r` | Same as `/statusline-resets toggle` | Claude Code 2.1.345 or later |
-| Click `5h N%` or `7d N%` in the band above the prompt | Turns the times on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
-| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns the times on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
+| `/statusline-resets [5h\|7d] [toggle\|on\|off]`, or `clock`, `countdown`, `status` | One slot, or both without `5h`/`7d`. Takes effect immediately, without a model turn | Claude Code 2.1.345 or later |
+| `ctrl+x r` | Same as `/statusline-resets toggle`: hides both if either shows, else shows both | Claude Code 2.1.345 or later |
+| Click `5h N%` or `7d N%` in the band above the prompt | Turns that slot's time on or off; plain click in fullscreen rendering, Enter on a focused button elsewhere | Claude Code 2.1.345 or later |
+| Ctrl/Cmd+click the `N%` in the 5h or 7d slot | Turns that slot's time on or off | A terminal with hyperlink support (OSC 8) and the registered handler |
 
 The click handler the installer registers depends on the OS:
 
@@ -260,7 +261,7 @@ The click handler the installer registers depends on the OS:
 
 Before a `claude-statusline://` URL reaches the handler, the whole URL is checked against the expected pattern. It is then passed as a quoted argument and never inserted into a shell command.
 
-On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` or `--format clock|countdown`.
+On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets-toggle.sh` (`resets-toggle.ps1` on Windows) with `--get`, `--set on|off|toggle` (`--slot 5h|7d` for one slot) or `--format clock|countdown`.
 
 ## Usage guard
 

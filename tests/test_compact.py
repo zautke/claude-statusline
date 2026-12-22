@@ -96,16 +96,16 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("compact [██████████░░] (80%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("compact [█████████░░░] (79%)", data=payload(2999, 32000, 1))
-    on, off = "compact [████████░░░░] (69%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("compact █████████▋░░ (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("compact █████████▌░░ (79%)", data=payload(2999, 32000, 1))
+    on, off = "compact ████████▎░░░ (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
-    yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
-    yield "no response yet, threshold reported", lambda: text("compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
-    yield "a worked-out threshold is never printed", lambda: text("compact [████████████] (98%)", data=payload(9000, 0, 2, 1000000))
-    yield "reported threshold", lambda: text("compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
-    yield "a million and more stays in K", lambda: text("compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
+    yield "no response yet", lambda: text("compact ░░░░░░░░░░░░", data=payload(0, 0, None))
+    yield "no response yet, threshold reported", lambda: text("compact @ 367.0K ░░░░░░░░░░░░", data=payload(0, 0, None), reported="367000")
+    yield "a worked-out threshold is never printed", lambda: text("compact ███████████▊ (98%)", data=payload(9000, 0, 2, 1000000))
+    yield "reported threshold", lambda: text("compact @ 366.6K ███████████▊ (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
+    yield "a million and more stays in K", lambda: text("compact @ 1167.0K ███████████▉ (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
     for bad in ("", "0", "x", "-5"):
         yield f"reported {bad!r} is ignored", lambda b=bad: text(on, reported=b)
     yield "off beats a reported threshold", lambda: text(off, user=false, reported="367000")
@@ -142,14 +142,14 @@ def cases(run):
     def shrinks():
         full = run(only)
         got = run(only, cols=len(full) - 4 + MARGIN)
-        cells = re.search(r"\[([█░]+)\]", got)
+        cells = re.search(r"([█▉▊▋▌▍▎▏░]{2,})", got)
         assert cells and len(cells[1]) == 8, got
     yield "its bar shrinks", shrinks
 
     def colours():
         got = run(only, color=True)
         # What is left is one colour, the number's; the used part keeps the grey track.
-        assert "\x1b[38;5;240mcompact\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
+        assert "\x1b[38;5;240mcompact\x1b[0m \x1b[48;2;76;76;76m" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;2;151;164;23m▎   \x1b[0m" in got, repr(got)
         assert "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
 
@@ -157,9 +157,9 @@ def cases(run):
         got = run(only, payload(*tokens, pct), color=True)
         assert want in got, f"want {want!r} in {got!r}"
     yield "100% left is full green", lambda: ends((0, 0), 0, "\x1b[38;2;40;170;60m100%")
-    yield "100% left fills the bar with green", lambda: ends((0, 0), 0, "[" + "\x1b[38;2;40;170;60m█" * 12 + "\x1b[0m]")
+    yield "100% left fills the bar with green", lambda: ends((0, 0), 0, "\x1b[48;2;76;76;76m" + "\x1b[38;2;40;170;60m█" * 12 + "\x1b[0m")
     yield "0% left is full red", lambda: ends((190000, 0), 95, "\x1b[38;2;180;0;0m0%")
-    yield "0% left empties the bar", lambda: ends((190000, 0), 95, "[\x1b[38;5;59m" + "░" * 12 + "\x1b[0m]")
+    yield "0% left empties the bar", lambda: ends((190000, 0), 95, "\x1b[48;2;76;76;76m" + " " * 12 + "\x1b[0m")
 
     def ring(tokens, pct, left, rgb):
         """Ring glyphs: U+FF080+n is an n% arc clockwise from the top, U+FF000+n the rest of the ring. The arc is what
@@ -171,6 +171,31 @@ def cases(run):
         yield "ring at 100% left is all green", lambda: ring((0, 0), 0, 100, "40;170;60")
         yield "ring at 69% left", lambda: ring((50400, 700), 25, 69, "151;164;23")
         yield "ring at 0% left is all grey", lambda: ring((190000, 0), 95, 0, "180;0;0")
+
+    # ---- bars: eighths of a cell on a solid track ----
+    def eighths(used, width, want):
+        got = run({"segments": ["context"], "widths": {"context": width}}, payload(used * 10000, 0, used, 1000000))
+        assert got.startswith(f"ctx {want} "), f"{used}% in {width}: want {want!r}, got {got!r}"
+    for used, width, want in ((0, 3, "░░░"), (1, 3, "▏░░"), (13, 3, "▍░░"), (50, 3, "█▌░"), (73, 3, "██▎"), (99, 3, "██▉"),
+                              (100, 3, "███"), (27, 6, "█▋░░░░"), (37, 12, "████▌░░░░░░░")):
+        yield f"bar: {used}% in {width} cells", lambda u=used, w=width, x=want: eighths(u, w, x)
+
+    def track():
+        got = run({"segments": ["context"], "widths": {"context": 3}}, payload(500000, 0, 50, 1000000), color=True)
+        want = ("\x1b[48;2;76;76;76m\x1b[38;2;40;170;60m█\x1b[38;2;158;164;21m▌ \x1b[0m")
+        assert want in got, f"want {want!r} in {got!r}"
+    yield "bar: the rest of the partial cell and the track are one background", track
+
+    def survives(cols, cells, label):
+        """The line that lost every bar on adagio: six gauges, default bar style, Claude Code's threshold reported."""
+        data = payload(130400, 0, 33, 1000000)
+        got = run({"segments": [s for s in PIN if s != "cwd"]}, data, cols=cols, reported="367000")
+        bars = re.findall(r"[█▉▊▋▌▍▎▏░]{2,}", got)
+        assert len(bars) == 6 and {len(b) for b in bars} == {cells} and label in got, f"{cols}: {got!r}"
+    # Widths of a line without the folder, whose length differs between hosts.
+    for cols, cells, label in ((152, 5, "compact @ 367.0K "), (135, 3, "compact @ 367.0K "), (133, 3, "compact @ 367K "),
+                               (129, 3, "cpt @ 367K "), (126, 3, "compact ")):
+        yield f"bars at {cols} columns", lambda c=cols, n=cells, l=label: survives(c, n, l)
 
     def same_hue(used):
         """The gauge that drains uses the scale of those that fill, reversed: N% left has the hue of (100 - N)% used."""
