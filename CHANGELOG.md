@@ -7,6 +7,14 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.4] - 2026-12-21
+
+### Fixed
+
+- The `compact` label reads `compact @ 367.0K` and shows only the token count Claude Code itself reports; without a report it is `compact`, never a worked-out figure (`fix/compact-label-short`)
+  - 216 · [958b72d](https://github.com/zautke/claude-statusline/commit/958b72d44b315d34d94f576e24a2be6848e74437) docs(changelog): task bullet for fix/compact-label-short
+  - 217 · [14b8b39](https://github.com/zautke/claude-statusline/commit/14b8b396dc34689ed6c75f06608ea4f77a5dd940) fix(statusline): compact label is short and prints only the reported threshold
+
 ## [3.7.3] - 2026-12-21
 
 ### Added
@@ -248,7 +256,8 @@ Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.4...HEAD
+[3.7.4]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.3...claude-statusline@3.7.4
 [3.7.3]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.2...claude-statusline@3.7.3
 [3.7.2]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.1...claude-statusline@3.7.2
 [3.7.1]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.0...claude-statusline@3.7.1

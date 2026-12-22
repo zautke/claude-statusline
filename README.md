@@ -73,9 +73,9 @@ After the bars are gone, these steps are applied one at a time, in this order. E
 
 | # | Step | What it removes |
 |---|---|---|
-| 1 | `compact_int` | The decimal in the `compact` label (`left before compact @ 367.0K` becomes `@ 367K`) |
-| 2 | `compact_no_count` | The token count in the `compact` label (`left before compact`) |
-| 3 | `compact_word` | The words `left before` (`compact`) |
+| 1 | `compact_int` | The decimal in the `compact` label (`compact @ 367.0K` becomes `compact @ 367K`) |
+| 2 | `compact_word` | Shortens the word before the count (`cpt @ 367K`) |
+| 3 | `compact_no_count` | The token count in the `compact` label (`compact`) |
 | 4 | `resets` | Reset times on the 5h and 7d slots |
 | 5 | `disk_label` | The `disk` label |
 | 6 | `compact_short` | Shortens the `compact` label to `cpt` |
@@ -104,9 +104,9 @@ The order is configurable through `fit.ladder`. Leave out a step and the rendere
 This is the actual renderer output for one session at shrinking terminal widths. Colour is off here; in a terminal the bars and percentages are heat-coloured:
 
 ```text
-235  Opus 5.6 ● …/dev/acme-api ● ctx [████░░░░░] 413.6K/1M (41%) ● left before compact @ 467.0K [█░░░░░░░░] (11%) ● disk [████████░] 37.0G free ● 5h [████░░░░░] (39%) ↻1:20a ● 7d [█████░░░░] (57%) ↻R24|12:00a ● Fable [█░░░░░░░░] (15%)
-195  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● left before compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
-165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● left before compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+235  Opus 5.6 ● …/dev/acme-api ● ctx [█████░░░░░░] 413.6K/1M (41%) ● compact @ 467.0K [█░░░░░░░░░░] (11%) ● disk [██████████░] 37.0G free ● 5h [████░░░░░░░] (39%) ↻1:20a ● 7d [██████░░░░░] (57%) ↻R24|12:00a ● Fable [██░░░░░░░░░] (15%)
+195  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
+165  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact @ 467.0K (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
 140  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● compact (11%) ● disk 37.0G free ● 5h (39%) ↻1:20a ● 7d (57%) ↻R24|12:00a ● Fable (15%)
 112  Opus 5.6 ● …/dev/acme-api ● ctx 413.6K/1M (41%) ● cpt (11%) ● 37.0G free ● 5h (39%) ● 7d (57%) ● Fable (15%)
 100  Opus 5.6 ● …/dev/acme-api ● ctx 414K/1M 41% ● cpt 11% ● 37.0G free ● 5h 39% ● 7d 57% ● Fable 15%
@@ -202,7 +202,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | Key | Default | Meaning |
 |---|---|---|
 | `segments` | all ten | Which segments to show, in order. Each name at most once |
-| `labels` | `ctx`, `left before compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
+| `labels` | `ctx`, `compact @ 367.0K`, `disk`, `/tmp`, `5h`, `7d`, `Fable` | Label text for each segment. One for `compact` replaces the text that names the token count |
 | `widths` | `12` (`tmp`: `15`) | Full bar length in cells, 1–128 |
 | `style` | `"bar"` | `"bar"` or `"ring"` (experimental, Bash renderer only; needs the ring font in `lab/radial/`) |
 | `resets` | `true` | Show reset times on the 5h and 7d slots |
@@ -224,7 +224,7 @@ The file is validated on every render. If it is invalid, the renderer uses the d
 
 The `ctx` segment measures the model's full context window. The `compact` segment counts down to auto-compact: its number is the percentage left, the same as Claude Code's own `N% until auto-compact`, and reaches 0% as compaction fires. Its bar or ring drains with the number: full and green at 100%, then the used part turns grey, clockwise from the top of the ring or from the right end of the bar, while the remaining part shrinks and changes from green to red.
 
-The label names the token count where compaction fires, for example `left before compact @ 367.0K`, and narrows in five steps down to `cpt`. The count is Claude Code's own, which the plugin's mod passes to the status line. Until it has (or on Claude Code older than 2.1.345) the renderer works it out: it recovers the auto-compact window from the whole percentage Claude Code sends, and takes the point 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
+The label names the token count where compaction fires, for example `compact @ 367.0K`, and narrows in five steps down to `cpt`. The count is Claude Code's own, which the plugin's mod passes to the status line; it is read again after every response and before every prompt. Until there is one (or on Claude Code older than 2.1.345) the label is `compact` and only the percentage is worked out: the renderer recovers the auto-compact window from the whole percentage Claude Code sends, and takes the point 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
 
 The segment reads `(OFF)` when `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT` is set, or when `autoCompactEnabled` is `false` in the project's `.claude/settings.local.json`, its `.claude/settings.json` or your user settings; the first file that has the key decides. The `/config` toggle writes to your user settings. Managed settings and `--settings` are not read.
 

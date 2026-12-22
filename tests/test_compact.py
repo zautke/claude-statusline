@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MARGIN = 4  # STATUS_LINE_AREA_HORIZONTAL_MARGIN_CELLS
 DISABLERS = ("DISABLE_COMPACT", "DISABLE_AUTO_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
-LADDER = ("compact_int compact_no_count compact_word resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value "
+LADDER = ("compact_int compact_word compact_no_count resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value "
           "ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment "
           "seven_segment five_segment").split()
 PIN = ["model", "cwd", "context", "compact", "disk", "five_hour", "seven_day", "fable"]
@@ -69,7 +69,7 @@ class Renderer:
 
 def slot(line):
     """The compact slot's text, or None."""
-    return next((s for s in line.split(" ● ") if s.startswith(("left before compact", "compact", "cpt"))), None)
+    return next((s for s in line.split(" ● ") if s.startswith(("compact", "cpt"))), None)
 
 
 def cases(run):
@@ -96,16 +96,16 @@ def cases(run):
         got = slot(run(*args, **kw))
         assert got == want, f"want {want!r}, got {got!r}"
 
-    yield "output counts when the input rounds to 0%", lambda: text("left before compact @ 167.0K [██████████░░] (80%)", data=payload(999, 32000, 0))
-    yield "window capped at the context size", lambda: text("left before compact @ 167.0K [█████████░░░] (79%)", data=payload(2999, 32000, 1))
-    on, off = "left before compact @ 167.0K [████████░░░░] (69%)", "compact (OFF)"
+    yield "output counts when the input rounds to 0%", lambda: text("compact [██████████░░] (80%)", data=payload(999, 32000, 0))
+    yield "window capped at the context size", lambda: text("compact [█████████░░░] (79%)", data=payload(2999, 32000, 1))
+    on, off = "compact [████████░░░░] (69%)", "compact (OFF)"
     true, false = {"autoCompactEnabled": True}, {"autoCompactEnabled": False}
     yield "on by default, in the default slots", lambda: text(on)
-    yield "no response yet", lambda: text("left before compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
-    yield "no response yet, threshold reported", lambda: text("left before compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
-    # The reported threshold beats the worked-out one: at 1% used the window cannot be told from the percentage.
-    yield "reported threshold", lambda: text("left before compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
-    yield "a million and more stays in K", lambda: text("left before compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
+    yield "no response yet", lambda: text("compact [░░░░░░░░░░░░]", data=payload(0, 0, None))
+    yield "no response yet, threshold reported", lambda: text("compact @ 367.0K [░░░░░░░░░░░░]", data=payload(0, 0, None), reported="367000")
+    yield "a worked-out threshold is never printed", lambda: text("compact [████████████] (98%)", data=payload(9000, 0, 2, 1000000))
+    yield "reported threshold", lambda: text("compact @ 366.6K [████████████] (98%)", data=payload(8000, 0, 2, 1000000), reported="366550")
+    yield "a million and more stays in K", lambda: text("compact @ 1167.0K [████████████] (99%)", data=payload(8000, 0, 1, 2000000), reported="1167000")
     for bad in ("", "0", "x", "-5"):
         yield f"reported {bad!r} is ignored", lambda b=bad: text(on, reported=b)
     yield "off beats a reported threshold", lambda: text(off, user=false, reported="367000")
@@ -149,7 +149,7 @@ def cases(run):
     def colours():
         got = run(only, color=True)
         # What is left is one colour, the number's; the used part keeps the grey track.
-        assert "\x1b[38;5;240mleft before compact @ 167.0K\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
+        assert "\x1b[38;5;240mcompact\x1b[0m [" + "\x1b[38;2;151;164;23m█" * 8 + "\x1b[38;5;59m░░░░" in got, repr(got)
         assert "(\x1b[38;2;151;164;23m69%" in got, repr(got)
     yield "colours", colours
 
@@ -190,13 +190,13 @@ def cases(run):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}
         got = run(cfg, cols=6, **kw)
         assert got == want, f"{name}: want {want!r}, got {got!r}"
-    yield "step compact_int", lambda: step("compact_int", "left before compact @ 167K (69%)")
-    yield "step compact_no_count", lambda: step("compact_no_count", "left before compact (69%)")
-    yield "step compact_word", lambda: step("compact_word", "compact (69%)")
+    yield "step compact_int", lambda: step("compact_int", "compact @ 167K (69%)", reported="167000")
+    yield "step compact_word", lambda: step("compact_word", "cpt @ 167.0K (69%)", reported="167000")
+    yield "step compact_no_count", lambda: step("compact_no_count", "compact (69%)", reported="167000")
     yield "a custom label replaces the text", lambda: step("resets", "room (69%)", cfg={"labels": {"compact": "room"}})
     yield "step compact_short", lambda: step("compact_short", "cpt (69%)")
     yield "step compact_short keeps a short label", lambda: step("compact_short", "ac (69%)", cfg={"labels": {"compact": "ac"}})
-    yield "step no_parens", lambda: step("no_parens", "left before compact @ 167.0K 69%")
+    yield "step no_parens", lambda: step("no_parens", "compact 69%")
     yield "step compact_label", lambda: step("compact_label", "(69%)")
     yield "step compact_segment", lambda: step("compact_segment", "")
     yield "off: step compact_short", lambda: step("compact_short", "cpt (OFF)", user=false)
@@ -206,7 +206,7 @@ def cases(run):
     def progression(user):
         """At the exact width of the k-step line the default ladder shows k steps; one column less shows the next."""
         def floor(k):
-            return run({"segments": PIN, "fit": {"ladder": LADDER[:k]}}, cols=6, user=user)
+            return run({"segments": PIN, "fit": {"ladder": LADDER[:k]}}, cols=6, user=user, reported="167000")
         with ThreadPoolExecutor(4) as pool:
             floors = list(pool.map(floor, range(len(LADDER) + 1)))
         # A step with nothing to give (compact_segment once OFF has left, resets with no reset times) is walked past.
@@ -214,11 +214,11 @@ def cases(run):
         idle = {LADDER[k - 1] for k in range(1, len(floors)) if floors[k] == floors[k - 1]}
         assert idle == {"resets"} | ({"compact_int", "compact_no_count", "compact_word", "compact_segment"} if user else set()), idle
         def check(k):
-            at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user)
+            at = run({"segments": PIN}, cols=len(lines[k]) + MARGIN, user=user, reported="167000")
             assert at == lines[k], f"width {len(lines[k])}: want {lines[k]!r}, got {at!r}"
             if k + 1 < len(lines):
                 assert len(lines[k + 1]) < len(lines[k]), lines[k + 1]
-                below = run({"segments": PIN}, cols=len(lines[k]) + MARGIN - 1, user=user)
+                below = run({"segments": PIN}, cols=len(lines[k]) + MARGIN - 1, user=user, reported="167000")
                 assert below == lines[k + 1], f"below {len(lines[k])}: want {lines[k + 1]!r}, got {below!r}"
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(check, range(len(lines))))

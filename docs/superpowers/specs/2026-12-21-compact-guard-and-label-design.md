@@ -12,7 +12,7 @@ work frozen just before it, as the usage guard freezes it before the 5-hour limi
 
 ## Label
 
-`left before compact @ 367.0K`, `left before compact @ 367K`, `left before compact`, `compact`, `cpt`. New ladder steps `compact_int`,
+`compact @ 367.0K`, `compact @ 367K`, `cpt @ 367K`, `compact`, `cpt` (revised in 3.7.4). New ladder steps `compact_int`,
 `compact_no_count` and `compact_word` run first of all, so the longer label never costs another slot anything;
 `compact_short` keeps its place. A label set in `labels.compact` replaces the first four. `(OFF)` reads `compact (OFF)`.
 

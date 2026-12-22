@@ -39,7 +39,7 @@ valid_config() {
     ((.fit.reserve|if .==null then 0 else . end)|type=="number" and floor==. and .>=0 and .<=200) and ((.fit.min_bar_cells|if .==null then 5 else . end)|type=="number" and floor==. and .>=1 and .<=128) and ((.fit.rows|if .==null then 1 else . end)|IN(1,2)) and
     ((.style|if .==null then "bar" else . end)|IN("bar","ring")) and ((.ring.grey|if .==null then 76 else . end)|type=="number" and floor==. and .>=0 and .<=255) and
     ((.resets|if .==null then true else . end)|type=="boolean") and ((.displayCompactionWhenAutoIsOff|if .==null then true else . end)|type=="boolean") and ((.resets_format|if .==null then "clock" else . end)|IN("clock","countdown")) and
-    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_no_count","compact_word","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
+    ((.fit.ladder|if .==null then [] else . end)|type=="array" and all(IN("compact_int","compact_word","compact_no_count","resets","disk_label","compact_short","ctx_int","no_parens","disk_int","ctx_no_total","no_free","fable_short","disk_value","ctx_no_used","fable_label","fable_segment","seven_label","five_label","ctx_label","compact_label","compact_segment","seven_segment","five_segment"))) and
     ((.fable.refresh_seconds//600)>=60) and ((.fable.max_stale_seconds//86400)>=60)
   ' "$config_file" >/dev/null 2>&1
 }
@@ -265,6 +265,7 @@ trigger=0 session_id=$(jq -r '.session_id//empty' <<<"$input")
 if ((compact_on)) && [[ $session_id =~ $SESSION_ID_LETTERS_DIGITS_UNDERSCORE_HYPHEN_ONLY && -r $cache_dir/compact/$session_id ]]; then
   read -r _t <"$cache_dir/compact/$session_id"; [[ $_t =~ $NON_NEGATIVE_INTEGER_DIGITS_ONLY ]]&&trigger=$((10#$_t))
 fi
+reported=$trigger # the only count the label prints: a worked-out one can be far off while little is used
 # Claude Code sends used_percentage: total_input_tokens as a whole percentage of the auto-compact window, not the window
 # itself. Windows are round numbers, at most the context size, so take the roundest that yields this percentage. Compaction fires
 # COMPACT_RESERVE_TOKENS + COMPACT_MARGIN_TOKENS below the window; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (a percentage of the
@@ -321,7 +322,7 @@ reset_tail() { TAIL=; [[ $resets_mode != off && -n $1 ]]&&TAIL=" $value_color$1$
 reset_tail "$five_reset"; five_tail=$TAIL; reset_tail "$seven_reset"; seven_tail=$TAIL
 
 # ---- exclusion ladder: ordered flags the builders consult; each step buys cells when nothing else fits ----
-default_ladder='compact_int compact_no_count compact_word resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
+default_ladder='compact_int compact_word compact_no_count resets disk_label compact_short ctx_int no_parens disk_int ctx_no_total no_free fable_short disk_value ctx_no_used fable_label fable_segment seven_label five_label ctx_label compact_label compact_segment seven_segment five_segment'
 ladder=$default_ladder; [[ -n $cfg ]]&&ladder=$(jq -r --arg d "$default_ladder" '(.fit.ladder // ($d|split(" ")))|join(" ")' "$cfg")
 fit_rows=$(get_cfg '.fit.rows' '1')
 # Ladder flags live in one space-delimited string (Bash 3.2 has no associative arrays): F=" a b ".
@@ -354,12 +355,15 @@ build() {
         [[ $F != *" compact_segment "* ]]||continue
         if [[ $F == *" compact_label "* ]]; then ((compact_on))||continue
         else
-          # Without a configured label it says where compaction fires, in five lengths; the count is in K, one decimal.
+          # Without a configured label it says where compaction fires, in five lengths (compact @ 367.0K, compact @ 367K,
+          # cpt @ 367K, compact, cpt); the count is Claude Code's own, or absent.
           if [[ -n $L_compact ]]; then L=$L_compact
-          elif ((!compact_on)) || [[ $F == *" compact_word "* ]]; then L=compact
-          elif ((trigger<=0)) || [[ $F == *" compact_no_count "* ]]; then L='left before compact'
-          elif [[ $F == *" compact_int "* ]]; then L="left before compact @ $(((trigger+500)/1000))K"
-          else L="left before compact @ $(((trigger+50)/1000)).$(((trigger+50)%1000/100))K"; fi
+          elif ((!compact_on||reported<=0)) || [[ $F == *" compact_no_count "* ]]; then L=compact
+          else
+            L=compact; [[ $F == *" compact_word "* ]]&&L=cpt
+            if [[ $F == *" compact_int "* ]]; then L+=" @ $(((reported+500)/1000))K"
+            else L+=" @ $(((reported+50)/1000)).$(((reported+50)%1000/100))K"; fi
+          fi
           [[ $F == *" compact_short "* && ${#L} -gt 3 ]]&&L=cpt
           top="$label_color$L$reset"
         fi
