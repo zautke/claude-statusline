@@ -217,7 +217,7 @@ The file is validated on every render. If it is invalid, the renderer uses the d
 
 ## Auto-compact
 
-The `ctx` segment measures the model's full context window. The `compact` segment counts down to auto-compact: its number is the percentage left, the same as Claude Code's own `N% until auto-compact`, and reaches 0% as compaction fires. Its bar or ring drains with the number: full and green at 100%, then the used part turns grey while the remaining part shrinks and changes from green to red.
+The `ctx` segment measures the model's full context window. The `compact` segment counts down to auto-compact: its number is the percentage left, the same as Claude Code's own `N% until auto-compact`, and reaches 0% as compaction fires. Its bar or ring drains with the number: full and green at 100%, then the used part turns grey, clockwise from the top of the ring or from the right end of the bar, while the remaining part shrinks and changes from green to red.
 
 Claude Code sends status lines a whole percentage of the auto-compact window, not the window itself. The renderer recovers the window from that percentage and measures against the point where compaction fires, 33K tokens below it. It follows `/autocompact`, `--autocompact` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. The 33K was measured on Claude Code 2.1.354.
 

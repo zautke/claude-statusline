@@ -151,13 +151,15 @@ def cases(run):
     yield "0% left empties the bar", lambda: ends((190000, 0), 95, "[\x1b[38;5;59m" + "░" * 12 + "\x1b[0m]")
 
     def ring(tokens, pct, left, rgb):
-        """Ring glyphs: U+FF000+n is the grey remainder of an n% arc, U+FF080+n the arc itself."""
+        """Ring glyphs: U+FF080+n is an n% arc clockwise from the top, U+FF000+n the rest of the ring. The arc is what
+        has been used, in grey; the rest is what is left, in colour."""
         got = run({**only, "style": "ring"}, payload(*tokens, pct), color=True)
-        assert f"{chr(0xFF000 + left)}\x1b[38;2;{rgb}m{chr(0xFF080 + left)}" in got, repr(got)
+        used = 100 - left
+        assert f"\x1b[38;2;{rgb}m{chr(0xFF000 + used)}\x1b[38;2;76;76;76m{chr(0xFF080 + used)}\x1b[0m" in got, repr(got)
     if os.name != "nt":  # the PowerShell renderer has no rings
         yield "ring at 100% left is all green", lambda: ring((0, 0), 0, 100, "40;170;60")
         yield "ring at 69% left", lambda: ring((50400, 700), 25, 69, "151;164;23")
-        yield "ring at 0% left has no arc", lambda: ring((190000, 0), 95, 0, "180;0;0")
+        yield "ring at 0% left is all grey", lambda: ring((190000, 0), 95, 0, "180;0;0")
 
     def step(name, want, **kw):
         cfg = {"segments": ["compact"], "fit": {"ladder": [name]}, **kw.pop("cfg", {})}

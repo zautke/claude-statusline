@@ -171,12 +171,16 @@ bar() { # sets BAR; empty when bars are off. No subshells: this runs inside the 
   width=$((width*scale_num/scale_den)); ((width<1))&&width=1
   ((pct<0))&&pct=0; ((pct>100))&&pct=100
   if [[ $indicator_style == ring ]]; then
-    local h3 h4 rem arc
+    local h3 h4 rem arc grey="$ring_grey;$ring_grey;$ring_grey" hue
+    # A draining ring empties clockwise from the top: the arc is the part gone, in grey, and the rest keeps the colour.
+    [[ -n $heat ]]&&pct=$((100-pct))
     # UTF-8 of U+FF000+n is F3 BF (80 + n/64) (80 + n%64); printf \x works in Bash 3.2, \U does not.
     printf -v h3 '%02X' $((0x80+pct/64)); printf -v h4 '%02X' $((0x80+pct%64)); printf -v rem "\\xF3\\xBF\\x$h3\\x$h4"
     printf -v h3 '%02X' $((0x80+(128+pct)/64)); printf -v h4 '%02X' $((0x80+(128+pct)%64)); printf -v arc "\\xF3\\xBF\\x$h3\\x$h4"
     if [[ -n ${NO_COLOR:-} ]]; then BAR=$rem$arc; return; fi
-    heat_rgb "${heat:-$pct}"; printf -v BAR '\033[38;2;%d;%d;%dm%s\033[38;2;%d;%d;%dm%s%s' "$ring_grey" "$ring_grey" "$ring_grey" "$rem" "$r" "$g" "$b" "$arc" "$reset"
+    heat_rgb "${heat:-$pct}"; hue="$r;$g;$b"
+    if [[ -n $heat ]]; then BAR=$'\033[38;2;'"${hue}m$rem"$'\033[38;2;'"${grey}m$arc$reset"
+    else BAR=$'\033[38;2;'"${grey}m$rem"$'\033[38;2;'"${hue}m$arc$reset"; fi
     return
   fi
   # Whole cells only: an eighth-block glyph leaves a blank gap before the ░ track.
