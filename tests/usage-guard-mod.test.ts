@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 const WEEK = new Date(Date.now() + 5 * 86400e3).toISOString()
 const RESET = new Date(Date.now() + 2 * 3600e3).toISOString()
-type World = { pct?: number; week?: number; sent?: any[]; slept?: number; files?: Record<string, string>; onSleep?: () => any; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
+type World = { pct?: number; week?: number; sent?: any[]; slept?: number; files?: Record<string, string>; onSleep?: () => any; context?: any; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
 
 // Stubs everything beneath the mod: usage, config file, notices, toasts, the prompt and tool bottoms.
 function world(on: any, init: { pct?: number; week?: number; config?: string; env?: Record<string, string>; configPath?: string; verdict?: any } = {}): World {
@@ -19,14 +19,15 @@ function world(on: any, init: { pct?: number; week?: number; config?: string; en
   })
   on('session.id', () => ({ value: 's1' }))
   on('clock.every', () => ({ deny: 'no timers here' }))
+  on('clock.sleep', () => ({ deny: 'nor here' }))
   on('fs.write', ($: any, e: any) => { w.files![e.path] = e.text; return { value: undefined } })
   on('fs.rename', ($: any, e: any) => { w.files![e.to] = w.files![e.from]; delete w.files![e.from]; return { value: undefined } })
   on('turn.step', async function* ($: any, e: any) {
     w.sent!.push(e)
     yield { kind: 'text', index: 0, text: 'x' }
-    return { turnId: e.turnId, index: e.index, answer: 'x', toolUses: [], stopReason: 'end_turn', usage: null }
+    return { turnId: e.turnId, index: e.index, answer: 'x', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 1 } }
   })
-  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: rateLimits() } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: w.context ?? {}, rateLimits: rateLimits() } }))
   on('fs.read', ($: any, e: any) => w.files![e.path] !== undefined ? { value: w.files![e.path] } : (w.config === undefined || (init.configPath && !e.path.replace(/\\/g, "/").endsWith(init.configPath)) ? { deny: 'ENOENT' } : { value: w.config }))
   on('session.append', ($: any, e: any, next: any) => { w.appends.push(e); return next(e) })
   on('ui.toast', ($: any, e: any) => { w.toasts.push(e); return { value: undefined } })
@@ -57,7 +58,8 @@ const step = ($: any, turnId: string, index: number, agentId?: string) =>
   $.turn.step({ turnId, index, model: 'm', messageCount: 1, ...(agentId ? { agentId } : {}) })
 const drain = async (s: any) => { const it = s[Symbol.asyncIterator](); let r; do { r = await it.next() } while (!r.done); return r.value }
 // The main loop's next request: 'sent', or the reason it was held.
-const main = async ($: any, w: World) => { const n = w.sent!.length; const r = await drain(step($, 't', 0)); return w.sent!.length > n ? 'sent' : r.answer }
+let turns = 0
+const main = async ($: any, w: World) => { const n = w.sent!.length; const r = await drain(step($, `t${++turns}`, 0)); return w.sent!.length > n ? 'sent' : r.answer }
 const SHARED = '/home/u/.claude/claude-statusline/usage.json'
 const bash = ($: any, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'ls', ...(agentId ? { agentId } : {}) })
 const ctx = (w: World) => (w.prompts[w.prompts.length - 1].context || []).join('\n')
@@ -333,10 +335,55 @@ test('with nobody to ask (claude -p) the main loop waits too', async ($, on) => 
   expect(w.slept).toBe(2)
 })
 
-test('an automatic compaction is not sent during a usage pause', async ($, on) => {
+// ---- ways past a pause, each found by review ----
+test('a session whose own reading is old never lowers the shared one: only a response makes a reading news', async ($, on) => {
+  const w = world(on, { pct: 10, week: 80 })
+  await start($)
+  const old = JSON.stringify({ seven_day: { pct: 97, resetsAt: WEEK, at: Date.now() - 10 * 60e3 } })
+  w.files![SHARED] = old
+  expect(await main($, w)).toMatch(/at 7d 97%/)
+  await measure($, w) // the held turn ends, and is measured
+  expect(w.files![SHARED]).toBe(old)
+})
+
+test('a usage pause takes over from a compact pause, which holds no requests', async ($, on) => {
+  const w = world(on, { pct: 50 })
+  w.context = { tokens: 95000, window: 1e6, breakdown: { autoCompactThreshold: 100000, isAutoCompactEnabled: true, apiUsage: null } }
+  await start($)
+  expect((await bash($)).deny).toMatch(/^COMPACT PAUSE/)
+  w.pct = 96
+  w.onSleep = async () => { expect(w.sent!.length).toBe(0); await person($, 'continue') }
+  await drain(step($, 'a-turn', 1, 'a1'))
+  expect(w.slept).toBe(1)
+})
+
+test('during a usage pause no compaction is sent: an agent waits with it, the main loop skips it', async ($, on) => {
   const w = world(on, { pct: 86 })
-  on('session.compact', () => ({ skip: 'reached the engine' }))
+  const ran: any[] = []
+  on('session.compact', ($: any, e: any) => { ran.push(e); return { skip: 'reached the engine' } })
   await start($)
   await measure($, w)
   expect((await $.session.compact({ trigger: 'auto' } as any)).skip).toMatch(/^Usage guard/)
+  expect((await $.session.compact({ trigger: 'precompute' } as any)).skip).toMatch(/^Usage guard/)
+  w.onSleep = async () => { expect(ran.length).toBe(0); await person($, 'continue') }
+  await $.session.compact({ trigger: 'auto', agentId: 'a1' } as any)
+  expect([w.slept, ran.length]).toEqual([1, 1])
+})
+
+test('a hold that cannot wait still sends nothing', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  w.onSleep = () => { throw new Error('no sleep here') }
+  const r = await drain(step($, 'a-turn', 1, 'a1'))
+  expect(r.answer).toMatch(/^Paused by the usage guard/)
+  expect(w.sent!.length).toBe(0)
+})
+
+test('a turn that is made to go on after its paused answer waits instead of answering in a loop', async ($, on) => {
+  const w = world(on, { pct: 86 })
+  await start($)
+  expect((await drain(step($, 't9', 0))).answer).toMatch(/^Paused/)
+  w.onSleep = async () => { await person($, 'continue') }
+  expect((await drain(step($, 't9', 1))).answer).toBe('x')
+  expect(w.slept).toBe(1)
 })

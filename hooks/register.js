@@ -215,7 +215,7 @@ async function readUsage($, fresh) {
   if (share) try {
     const tmp = `${sharedFile}.${await $.session.id()}.${++writes}`
     await $.fs.write(tmp, JSON.stringify(share))
-    await $.fs.rename(tmp, sharedFile)
+    try { await $.fs.rename(tmp, sharedFile) } catch { await $.fs.remove(tmp) } // Windows: a reader has it open
   } catch {}
   return windows
 }
@@ -223,12 +223,20 @@ async function readUsage($, fresh) {
 // Starts a pause when a usage pause rule is due.
 async function checkPause($, fresh) {
   const rateLimits = await readUsage($, fresh)
-  if (!guard.enabled || paused) return
+  if (!guard.enabled || isHeld()) return // a compact pause refuses tools but lets requests go: this one replaces it
   const due = duePause(rateLimits, guard.rules, resumed, Date.now())
-  if (due && !paused) await startPause($, due)
+  if (due) await startPause($, due)
 }
 
 const isHeld = () => paused !== undefined && !paused.compact
+let answered // the turn last ended with the paused answer below
+
+// The answer of a request that was not sent, streamed as the model's would be.
+async function* unsent(e) {
+  const text = `Paused by the usage guard at ${usageOf(paused.win)}. Nothing was sent; say you want to continue.`
+  yield { kind: 'text', index: 0, text }
+  return { turnId: e.turnId, index: e.index, answer: text, toolUses: [], stopReason: 'end_turn', usage: null }
+}
 
 // Waits out a usage pause in place. A process sleep, because a hook's own time is limited and a call's is not.
 const HOLD_SECONDS = 5
@@ -278,8 +286,11 @@ export function register(on) {
   // and work freezes instead. After the go-ahead, or with no pause rule left to fire, it runs; so it does before the
   // first response (a resumed session), when there is no reading to tell a go-ahead from a fresh start.
   on('session.compact', async ($, e, next) => {
+    if (isHeld() && e.trigger !== 'manual') { // a summary is a large request
+      if (e.agentId === undefined && (hasPerson || e.trigger === 'precompute')) return { skip: 'Usage guard: work is paused' }
+      await hold($, next.signal)
+    }
     if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
-    if (e.trigger === 'auto' && isHeld()) return { skip: 'Usage guard: work is paused' } // a summary is a large request
     if (e.trigger === 'auto' && compact.enabled && room.left !== undefined) {
       const waiting = fired.waiting(pauseRules())
       if (waiting.length && !paused) await startCompactPause($, waiting, 0)
@@ -329,7 +340,7 @@ export function register(on) {
   on('session.measure', async ($, e, next) => {
     const r = await next(e)
     try { await $.ui.invalidate('ui.render') } catch {}
-    try { await checkPause($, true) } catch {}
+    try { await checkPause($) } catch {}
     try { await checkContext($, e, true) } catch {}
     return r
   })
@@ -349,18 +360,21 @@ export function register(on) {
   on('turn.step', async function* ($, e, next) {
     for (;;) { // again after a go-ahead: the other window may be due as well
       try { await checkPause($) } catch {}
-      if (!isHeld() || next.signal?.aborted) break
-      if (e.agentId === undefined && hasPerson) {
-        const text = `Paused by the usage guard at ${usageOf(paused.win)}. Nothing was sent; say you want to continue.`
-        yield { kind: 'text', index: 0, text }
-        return { turnId: e.turnId, index: e.index, answer: text, toolUses: [], stopReason: 'end_turn', usage: null }
+      if (!isHeld()) break
+      if (next.signal?.aborted) return yield* unsent(e)
+      // Once per turn: a Stop hook that sends the turn on would otherwise get this answer in a tight loop.
+      if (e.agentId === undefined && hasPerson && answered !== e.turnId) {
+        answered = e.turnId
+        return yield* unsent(e)
       }
       await hold($, next.signal)
     }
     if (paused && mainDenied && e.agentId === undefined && ++mainSteps > 2 && mainTurn) $.turn.abort({ turnId: mainTurn }).catch(() => {})
     const r = yield* next(e)
-    try { await checkPause($, true) } catch {}
+    try { await checkPause($, Boolean(r && r.usage)) } catch {} // a failed request brought no reading
     return r
+  }).catch(async function* ($, e, next) { // a hold that fails must not let its request go
+    return yield* isHeld() && !next.called ? unsent(e) : next(e)
   })
 
   // Every tool call in every loop (main, subagents, background and workflow agents). `tool.call`, not
