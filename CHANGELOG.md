@@ -7,12 +7,15 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+## [3.7.8] - 2026-12-27
+
 ### Added
 
 - Usage guard rules take a `window`: `5h` (the default) or `7d`. The guard now pauses at 96% and 98% of the 7d window without any configuration (`fix/usage-guard-all-windows`)
   - 237 · [82d7c30](https://github.com/zautke/claude-statusline/commit/82d7c307a0a5e2d79676dec87ec8ef3777025279) fix(guard): guard the 7d window, freeze requests, share usage across sessions
   - 238 · [de36c73](https://github.com/zautke/claude-statusline/commit/de36c731487fb65f38200b0ca0b421207c21a318) fix(guard): close the ways past a usage pause that review found
   - 239 · [0cec9b9](https://github.com/zautke/claude-statusline/commit/0cec9b97894b02baa8873b095bd57244560b4350) fix(statusline): keep the colour reset when the PowerShell renderer reads usage.json
+  - 240 · [34099fe](https://github.com/zautke/claude-statusline/commit/34099fe7baa890f51545cb9fb57d7c563ba3b59b) fix(guard): never lose a higher reading when sessions share at the same time
 - One usage reading for all sessions: the mod shares what each response reports, every session checks it before each request, and the `5h` and `7d` slots and band buttons show it, so an idle session is no longer hours behind (`fix/usage-guard-all-windows`)
 
 ### Changed
@@ -306,7 +309,8 @@ Tasks since 3.6.0: [README overhaul and drift-control removal](#361---2026-12-20
 
 - Initial release.
 
-[Unreleased]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.7...HEAD
+[Unreleased]: https://github.com/zautke/claude-statusline/compare/v3.7.8...HEAD
+[3.7.8]: https://github.com/zautke/claude-statusline/releases/tag/v3.7.8
 [3.7.7]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.6...claude-statusline@3.7.7
 [3.7.6]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.5...claude-statusline@3.7.6
 [3.7.5]: https://github.com/zautke/claude-statusline/compare/claude-statusline@3.7.4...claude-statusline@3.7.5
