@@ -381,17 +381,18 @@ $totalIn = $inTok + [long]$j.context_window.total_output_tokens
 $ctxSize = $j.context_window.context_window_size
 # Claude Code hands over what this session's last response reported; the mod keeps the newest reading of all sessions
 # (hooks/usage-guard.js mergeUsage). Take it where it is the same window and higher, or a later window.
+# Names are not case-sensitive here: a short one such as $r would overwrite $R, the colour reset.
 $sharedUsage = Join-Path $cfgFull "$($id.LAUNCHER_HOME)/usage.json"
 if (Test-Path -LiteralPath $sharedUsage) {
     try {
-        $su = Get-Content -LiteralPath $sharedUsage -Raw | ConvertFrom-Json
-        foreach ($k in 'five_hour', 'seven_day') {
-            $u = $su.$k; $m = $j.rate_limits.$k
-            if ($null -eq $u.pct -or $null -eq $m.resets_at) { continue }
-            $r = ($u.resetsAt -is [datetime] ? [DateTimeOffset]$u.resetsAt.ToUniversalTime() : [DateTimeOffset]::Parse($u.resetsAt, [cultureinfo]::InvariantCulture)).ToUnixTimeSeconds()
-            if ($r -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -and ($r -gt $m.resets_at + 600 -or
-                    ($r -ge $m.resets_at - 600 -and [double]$u.pct -gt [double]$m.used_percentage))) {
-                $m.used_percentage = $u.pct; $m.resets_at = $r
+        $sharedText = Get-Content -LiteralPath $sharedUsage -Raw | ConvertFrom-Json
+        foreach ($sharedKind in 'five_hour', 'seven_day') {
+            $sharedWindow = $sharedText.$sharedKind; $ownWindow = $j.rate_limits.$sharedKind
+            if ($null -eq $sharedWindow.pct -or $null -eq $ownWindow.resets_at) { continue }
+            $sharedReset = ($sharedWindow.resetsAt -is [datetime] ? [DateTimeOffset]$sharedWindow.resetsAt.ToUniversalTime() : [DateTimeOffset]::Parse($sharedWindow.resetsAt, [cultureinfo]::InvariantCulture)).ToUnixTimeSeconds()
+            if ($sharedReset -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -and ($sharedReset -gt $ownWindow.resets_at + 600 -or
+                    ($sharedReset -ge $ownWindow.resets_at - 600 -and [double]$sharedWindow.pct -gt [double]$ownWindow.used_percentage))) {
+                $ownWindow.used_percentage = $sharedWindow.pct; $ownWindow.resets_at = $sharedReset
             }
         }
     } catch { }

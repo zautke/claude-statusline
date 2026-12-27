@@ -65,6 +65,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-b", "--bash", default="bash", help="bash to run the renderer with (default: bash)")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows console's own code page has no bar glyphs
     command = [args.bash, str(ROOT / "scripts/statusline-command.sh")]
     if os.name == "nt":
         command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/statusline-command.ps1")]
