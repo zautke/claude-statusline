@@ -10,7 +10,8 @@
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
   "usage_guard": {"enabled": true, "inject": true,
                   "rules": [{"at": 70, "action": "note", "message": "5h usage is high: prefer cheap steps and avoid starting new subagents."},
-                            {"at": 85, "action": "pause"}]},
+                            {"at": 85, "action": "pause"}, {"at": 95, "action": "pause"},
+                            {"at": 96, "window": "7d", "action": "pause"}, {"at": 98, "window": "7d", "action": "pause"}]},
   "compact_guard": {"enabled": true,
                     "rules": [{"at": 7, "action": "pause"}]}
 }

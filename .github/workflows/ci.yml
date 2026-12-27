@@ -29,10 +29,10 @@ jobs:
       - name: Tests
         run: for t in tests/*.sh; do echo "::group::$t"; bash "$t"; echo "::endgroup::"; done
       - name: Compact slot tests
-        run: python3 tests/test_compact.py
+        run: python3 tests/test_compact.py && python3 tests/test_shared_usage.py
       - name: Tests under /bin/bash (3.2 on macOS)
         if: runner.os == 'macOS'
-        run: for t in tests/*.sh; do /bin/bash "$t"; done; python3 tests/test_compact.py --bash /bin/bash
+        run: for t in tests/*.sh; do /bin/bash "$t"; done; python3 tests/test_compact.py --bash /bin/bash; python3 tests/test_shared_usage.py --bash /bin/bash
 
   plugin:
     name: plugin (claude-code 2.1.345)
@@ -86,4 +86,4 @@ jobs:
         run: |
           foreach ($t in Get-ChildItem tests -Filter *.ps1) { pwsh -NoProfile -File $t.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
       - name: Compact slot tests
-        run: python tests/test_compact.py
+        run: python tests/test_compact.py && python tests/test_shared_usage.py

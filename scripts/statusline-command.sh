@@ -271,6 +271,16 @@ count_wide() {
   done
 }
 
+# Claude Code hands over what this session's last response reported; the mod keeps the newest reading of all sessions
+# (hooks/usage-guard.js mergeUsage). Take it where it is the same window and higher, or a later window.
+if [[ -s $config_dir/$LAUNCHER_HOME/usage.json ]]; then
+  _i=$(jq -c --slurpfile s "$config_dir/$LAUNCHER_HOME/usage.json" 'reduce ("five_hour","seven_day") as $k (.;
+    ($s[0][$k]? // {}) as $u | .rate_limits[$k]? as $m
+    | (($u.resetsAt? // "") | sub("[.][0-9]+";"") | sub("[+]00:00$";"Z") | try fromdateiso8601 catch 0) as $r
+    | if $m.resets_at != null and $r > now and ($u.pct|type) == "number"
+         and ($r > $m.resets_at + 600 or ($r >= $m.resets_at - 600 and $u.pct > ($m.used_percentage // 0)))
+      then .rate_limits[$k] += {used_percentage: $u.pct, resets_at: $r} else . end)' <<<"$input" 2>/dev/null) && [[ -n $_i ]] && input=$_i
+fi
 model=$(jq -r '.model.display_name//"Claude"' <<<"$input"); used=$(jq -r '.context_window.used_percentage//"null"' <<<"$input"); read -r in_tok total_in < <(jq -r '(.context_window.total_input_tokens//0|floor) as $i|"\($i) \($i+(.context_window.total_output_tokens//0|floor))"' <<<"$input"); ctx=$(jq -r '.context_window.context_window_size//0' <<<"$input"); five=$(jq -r '.rate_limits.five_hour.used_percentage//"null"' <<<"$input"); seven=$(jq -r '.rate_limits.seven_day.used_percentage//"null"' <<<"$input")
 fable=null
 if [[ -r $cache_file ]]; then at=$(jq -r '.fetched_at//0' "$cache_file" 2>/dev/null||printf 0); [[ $at =~ ^[0-9]+$ ]]&&(( $(date +%s)-at<=max_stale ))&&fable=$(jq -r '.used_percentage//"null"' "$cache_file" 2>/dev/null||printf null); fi

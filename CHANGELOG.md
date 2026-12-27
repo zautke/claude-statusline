@@ -7,6 +7,20 @@ All notable changes to claude-statusline (formerly braisenly-statusline) are doc
 
 ## [Unreleased]
 
+### Added
+
+- Usage guard rules take a `window`: `5h` (the default) or `7d`. The guard now pauses at 96% and 98% of the 7d window without any configuration (`fix/usage-guard-all-windows`)
+- One usage reading for all sessions: the mod shares what each response reports, every session checks it before each request, and the `5h` and `7d` slots and band buttons show it, so an idle session is no longer hours behind (`fix/usage-guard-all-windows`)
+
+### Changed
+
+- A usage pause holds model requests instead of refusing tool calls. Every agent, workflow agents included, freezes where it stands and goes on from there after your go-ahead: no tokens are spent on reports, no agent ends early, and no work is lost (`fix/usage-guard-all-windows`)
+- A second 5h pause at 95%, for work that went on past the one at 85% (`fix/usage-guard-all-windows`)
+
+### Fixed
+
+- The 7d limit was never guarded: on 2026-12-27 the window went from 96% to 100% in 1 h 50 min with no pause, and every running agent died on the limit error (`fix/usage-guard-all-windows`)
+
 ## [3.7.7] - 2026-12-22
 
 ### Fixed

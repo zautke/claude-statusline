@@ -18,7 +18,7 @@
 
 Most status lines are written for one terminal width. Shrink the pane, split it, or open Claude Code on a laptop, and the line wraps, gets truncated mid-word, or loses whatever happened to be at the end. claude-statusline measures the space it has on every render. It then works through a fixed sequence of reductions, about twenty steps, and stops at the first one that fits. The most useful numbers stay on screen longest.
 
-It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a usage guard that pauses agents before you hit your 5-hour limit, reset times you can toggle with one click, a configuration skill and a built-in manual.
+It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a usage guard that pauses agents before you hit your 5-hour or weekly limit, reset times you can toggle with one click, a configuration skill and a built-in manual.
 
 ## Contents
 
@@ -43,7 +43,7 @@ It ships as a Claude Code plugin: matching renderers in Bash and PowerShell, a u
 - **Width read from the terminal itself.** The renderer asks the terminal Claude Code runs in for its current width, because the `COLUMNS` value Claude Code passes can be one render behind after a resize.
 - **Live subscription limits.** The 5-hour and 7-day usage windows come from Claude Code's own `rate_limits` data, each with its reset time as a clock time or a countdown.
 - **Weekly Fable usage.** The model-scoped Fable allowance, which Claude Code does not pass to status lines, is fetched in the background and cached for the whole machine.
-- **Usage guard.** Before 5-hour usage runs out, it pauses tool calls in every agent loop and resumes only when you clearly ask it to. A small model reads your prompt to decide.
+- **Usage guard.** Before 5-hour or weekly usage runs out, it freezes every agent of every session, with no work lost, and resumes only when you clearly ask it to. A small model reads your prompt to decide.
 - **One-click toggles.** Click the `5h N%` or `7d N%` button in the band above the prompt: a plain click, no Ctrl or Cmd. Or press `ctrl+x r`, or run `/statusline-resets`. None of these starts a model turn.
 - **Colour that carries meaning.** Bars run a green-to-red heat gradient cell by cell. When the bars are dropped, the percentages take the colour of the bar's tip, so the warning stays visible.
 - **Two-row layout.** Optionally, labels and bars go on one row and values on the row below, aligned in columns, so the bars stay visible in narrower panes.
@@ -196,7 +196,8 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
   "fable": {"model": "Fable", "refresh_seconds": 600, "max_stale_seconds": 86400},
   "usage_guard": {"enabled": true, "inject": true,
                   "rules": [{"at": 70, "action": "note", "message": "5h usage is high: prefer cheap steps."},
-                            {"at": 85, "action": "pause"}]}
+                            {"at": 85, "action": "pause"}, {"at": 95, "action": "pause"},
+                            {"at": 96, "window": "7d", "action": "pause"}, {"at": 98, "window": "7d", "action": "pause"}]}
 }
 ```
 
@@ -218,7 +219,7 @@ The settings live in one JSON file per profile: `${CLAUDE_CONFIG_DIR:-~/.claude}
 | `fable.model` | `"Fable"` | Prefix of the model name in the weekly-scoped limit to show |
 | `fable.refresh_seconds` | `600` | How often to refresh in the background (at least 60) |
 | `fable.max_stale_seconds` | `86400` | After this many seconds without a successful refresh, show `n/a` (at least 60) |
-| `usage_guard` | pause at 85% | See [Usage guard](#usage-guard) |
+| `usage_guard` | pause at 85% and 95% of 5h, 96% and 98% of 7d | See [Usage guard](#usage-guard) |
 | `compact_guard` | pause at 7% left | See [Compact guard](#compact-guard) |
 
 The file is validated on every render. If it is invalid, the renderer uses the defaults rather than drawing a broken line.
@@ -267,13 +268,13 @@ On Claude Code older than 2.1.345, edit `statusline.json` or run `scripts/resets
 
 ## Usage guard
 
-Hitting the 5-hour limit halfway through a task leaves the work half done. The usage guard pauses agents before that happens. It is built into the plugin's mod and works the same on macOS and Windows, without any shell or Python. It needs Claude Code 2.1.345 or later.
+Hitting the 5-hour or the weekly limit halfway through a task kills every agent at once and leaves the work half done. The usage guard stops all work before that happens, without losing any. It is built into the plugin's mod and works the same on macOS and Windows. It needs Claude Code 2.1.345 or later.
 
 - **The model sees its usage.** Each prompt you type carries one line of context, for example `5h 62% (resets 18:40, 2h05m left) · 7d 41%`. This starts after the session's first response, and only on a subscription.
 - **Notes.** A `note` rule adds its message to the model's context once usage passes its threshold.
-- **Pause.** At a `pause` rule, every tool call in every loop is refused: the main agent, subagents, and background and workflow agents. Each agent is told to stop and write a short progress report. A notice is shown in the transcript and pinned under the prompt:
-  `⏸ Usage guard: 5h usage 86% reached the 85% pause rule. Say you want to continue to resume.`
-  If the main agent keeps calling tools, its turn is aborted at the third attempt.
+- **Pause.** At a `pause` rule, no further model request is sent: not by the main agent, subagents, or background and workflow agents. Each agent freezes where it stands, with everything it knows, and goes on from there later. Tools already started finish, and their results wait. A notice is shown in the transcript and pinned under the prompt:
+  `⏸ Usage guard: 7d usage 96% reached the 96% pause rule. Say you want to continue to resume.`
+- **All sessions at once.** Claude Code tells a session only what its own last response reported, so an idle session can be hours behind. The mod keeps the newest reading of all sessions in `claude-statusline/usage.json` in the Claude config directory. Every session checks it before each request, so all of them stop, and the `5h` and `7d` slots and buttons show it too. Another computer's use is seen with the next response here.
 - **Resume when you say so.** While paused, a small model (`haiku` by default) reads each prompt you type and decides whether you want work to go on. You need not mention the pause, and anything else in the message is fine.
   - Resumes: *"continue"*, *"go ahead with the PR"*, *"continue, and fix the tests before you merge"*, *"do it"*.
   - Held back: a question (*"should I continue?"*), a task on its own (*"run the tests"*), since you may not have seen the pause, and *"not yet"* or *"continue tomorrow"*.
@@ -281,19 +282,22 @@ Hitting the 5-hour limit halfway through a task leaves the work half done. The u
   A prompt that is held back is never sent to the model. Instead you see why, for example: `This prompt was not sent: it does not read as a clear go-ahead (…)`.
 - **You are never locked out.** If the model cannot answer (an API error, a 10-second time-out, a rate limit, or an unreadable reply), the fallback is a prompt whose first word is `resume`, `continue` or `override`. Notifications from agents still get through during a pause, so their reports are not lost.
 
-The pause rule that fired, and any rule below it, stays quiet until the 5-hour window resets. A higher `pause` rule can still fire. Each prompt judged during a pause costs one small completion.
+Your go-ahead counts for the session you give it in and for the window that paused it: that rule, and any lower one, stays quiet until the window resets. A higher rule, or one of the other window, still fires. Without a person to ask (`claude -p`), work waits until the window resets. Each prompt judged during a pause costs one small completion.
+
+**Why these numbers.** After a pause only the requests already in flight still spend. Of 14,857 measured requests 99% ended within 67 seconds, and the fastest burn seen, ten agents in five sessions, was 2.2 points of the 5-hour window a minute and about an eighth of that on the weekly one. That is about 2.5 points of 5h and 0.3 points of 7d after the pause. So 96% is safe for 7d, but close for 5h: keep the first 5h stop lower, and lower still on a small plan.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | `false` turns the guard off, and also lifts a pause in progress |
 | `inject` | `true` | Add the usage line to each prompt |
-| `rules[].at` | | 5h usage percentage, above 0 and up to 100 |
+| `rules[].at` | | Usage percentage of the window, above 0 and up to 100 |
+| `rules[].window` | `"5h"` | `5h` or `7d` |
 | `rules[].action` | | `note` or `pause` |
 | `rules[].message` | | Text for a `note` rule |
 | `resume_model` | `"haiku"` | The model that judges prompts during a pause: an alias or a full model ID |
 | `resume_words` | `["resume", "continue", "override"]` | Fallback words, used only when the model gives no verdict |
 
-Without a `usage_guard` key, the guard is on with one rule: pause at 85%. If the key cannot be read, the guard uses that default; it never turns itself off.
+Without a `usage_guard` key, the guard is on and pauses at 85% and 95% of 5h, and at 96% and 98% of 7d. Rules that name no `7d` window keep the two 7d pauses; an empty list means no rules at all. The model-scoped weekly limit (the `fable` slot) is not guarded: Claude Code does not report it to mods. If the key cannot be read, the guard uses that default; it never turns itself off.
 
 ## Compact guard
 
@@ -308,7 +312,7 @@ Auto-compact replaces the conversation with a summary, often in the middle of a 
 
 | Action | What happens |
 |---|---|
-| `pause` | The usage guard's freeze: every tool call in every agent is refused, each agent is told to report and stop, and only a clear go-ahead resumes. `/compact`, `/clear` and `/autocompact` still run, and the freeze ends once there is room again |
+| `pause` | Every tool call in every agent is refused, each agent is told to report and stop, and only a clear go-ahead resumes. `/compact`, `/clear` and `/autocompact` still run, and the freeze ends once there is room again |
 | `directive` | `message` reaches the main agent after its next tool call, or with your next prompt. Work goes on |
 | `script` | `run` (a program path, or a list with its arguments; no shell) starts with JSON on standard input: `event`, `at`, `percent_left`, `tokens`, `threshold`, `session_id`. Work goes on, and a failure is shown |
 
@@ -359,7 +363,7 @@ This repository is the plugin's only source, and it is also its own marketplace.
 ```text
 .claude-plugin/   plugin.json and marketplace.json
 scripts/          renderers (statusline-command.sh / .ps1), launcher, installer, resets toggle
-hooks/            mod: usage guard, /statusline-help, /statusline-resets
+hooks/            mod: usage guard (usage-guard.js), compact guard, /statusline-help, /statusline-resets
 skills/           configure-statusline
 config/           shared identity and constants for both renderers
 tests/            shell, PowerShell and mod test suites
