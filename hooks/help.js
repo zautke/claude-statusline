@@ -80,23 +80,24 @@ OLDER CLAUDE CODE
   Run scripts/resets-toggle.sh (resets-toggle.ps1 on Windows) with --get, --set on|off|toggle (--slot 5h|7d for one), or --format clock|countdown.`,
 
   guard: `NAME
-  usage guard - 5h usage in the model's context; pause before the limit
+  usage guard - usage in the model's context; pause before the 5h or 7d limit
 DESCRIPTION
   Each prompt you type carries one line for the model:
     [usage] 5h 62% (resets 18:40, 2h05m left) · 7d 41%
-  At a pause rule every tool call in every agent (main, subagents, background, workflow) is refused with an order to report and stop, and a line pinned under the prompt says so. A main agent that keeps calling tools has its turn aborted on its third request.
+  At a pause rule no further model request is sent by any agent (main, subagents, background, workflow). Each freezes where it stands and goes on from there later; nothing is lost. A line pinned under the prompt says so. All sessions share the newest reading, so all of them stop.
 RESUME
-  A small model (resume_model, default haiku) judges each prompt you type while paused. Say in any words that work should go on, and it does: "continue", "do it", "continue, and fix the tests first". You need not mention the pause. A question, a task on its own, "not yet" and "continue tomorrow" are held back, never sent, and you see why. Slash commands are held. With no verdict (API error, time-out, rate limit), a prompt starting with resume, continue or override resumes instead. That rule and lower ones stay quiet until the 5h window resets. An agent's notification still reaches the model, but tools stay refused.
+  A small model (resume_model, default haiku) judges each prompt you type while paused. Say in any words that work should go on, and it does: "continue", "do it", "continue, and fix the tests first". You need not mention the pause. A question, a task on its own, "not yet" and "continue tomorrow" are held back, never sent, and you see why. Slash commands are held. With no verdict (API error, time-out, rate limit), a prompt starting with resume, continue or override resumes instead. That rule and lower ones stay quiet, in this session, until their window resets. Without a person (claude -p), work waits for the reset.
 CONFIG
   "usage_guard": {"enabled": true, "inject": true, "rules": [
     {"at": 70, "action": "note", "message": "Prefer cheap steps."},
-    {"at": 85, "action": "pause"}]}
+    {"at": 85, "action": "pause"},
+    {"at": 96, "window": "7d", "action": "pause"}]}
   enabled   false turns it off, and lifts a pause in progress
   inject    add the [usage] line to each prompt
-  rules     at: 5h usage %, above 0 and up to 100; action: note | pause; message: what a note tells the model
+  rules     at: usage %, above 0 and up to 100; window: 5h (default) | 7d; action: note | pause; message: what a note tells the model
   resume_model       model that judges prompts during a pause (default haiku)
   resume_words       fallback with no verdict (default resume, continue, override)
-  Without the key: one rule, pause at 85%. A key that cannot be read falls back to that default, never to off. Read at each prompt.
+  Without the key: pause at 85% and 95% of 5h, 96% and 98% of 7d. Rules without a 7d one keep the 7d pauses. A key that cannot be read falls back to that default, never to off. Read at each prompt.
 REQUIRES
   Claude Code 2.1.345 or later.`,
 
