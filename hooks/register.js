@@ -204,19 +204,27 @@ async function startCompactPause($, rules, left = room.left) {
 const takeDirectives = () => { const d = directives; directives = []; return d }
 
 // The usage windows as the best-informed session here knows them. `fresh`: a response of ours just ended, so our own
-// figures are news, and are shared. The file is replaced in one step, so no reader finds it half written.
-let writes = 0
+// figures are news, and are shared. A write lands only on the version that was read; when another session was faster, its
+// reading is merged first, so no higher figure is lost. A reader can meet the file half written, and looks again.
 async function readUsage($, fresh) {
   const own = (await $.session.usage()).rateLimits
-  if (!sharedFile) return own
-  let raw = ''
-  try { raw = await $.fs.read(sharedFile) } catch {}
-  const { windows, share } = mergeUsage(own, parseShared(raw), Date.now(), fresh)
-  if (share) try {
-    const tmp = `${sharedFile}.${await $.session.id()}.${++writes}`
-    await $.fs.write(tmp, JSON.stringify(share))
-    try { await $.fs.rename(tmp, sharedFile) } catch { await $.fs.remove(tmp) } // Windows: a reader has it open
-  } catch {}
+  let windows = own
+  for (let i = 0; sharedFile && i < 5; i++) {
+    let version = 0
+    let shared = {}
+    try {
+      version = (await $.fs.stat(sharedFile)).version ?? 0
+      shared = parseShared(await $.fs.read(sharedFile))
+    } catch {}
+    if (version && i < 2 && !Object.keys(shared).length) continue
+    const merged = mergeUsage(own, shared, Date.now(), fresh)
+    windows = merged.windows
+    if (!merged.share) break
+    try {
+      const r = await $.fs.write(sharedFile, JSON.stringify(merged.share), { ifVersion: version })
+      if (!r || r.isSet !== false) break
+    } catch {} // another session is writing
+  }
   return windows
 }
 

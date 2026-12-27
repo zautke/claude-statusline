@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 const WEEK = new Date(Date.now() + 5 * 86400e3).toISOString()
 const RESET = new Date(Date.now() + 2 * 3600e3).toISOString()
-type World = { pct?: number; week?: number; sent?: any[]; slept?: number; files?: Record<string, string>; onSleep?: () => any; context?: any; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
+type World = { pct?: number; week?: number; sent?: any[]; slept?: number; files?: Record<string, string>; onSleep?: () => any; onWrite?: (e: any) => void; context?: any; config?: string; appends: any[]; toasts: any[]; aborts: any[]; prompts: any[]; judged: any[]; verdict?: any }
 
 // Stubs everything beneath the mod: usage, config file, notices, toasts, the prompt and tool bottoms.
 function world(on: any, init: { pct?: number; week?: number; config?: string; env?: Record<string, string>; configPath?: string; verdict?: any } = {}): World {
@@ -20,8 +20,15 @@ function world(on: any, init: { pct?: number; week?: number; config?: string; en
   on('session.id', () => ({ value: 's1' }))
   on('clock.every', () => ({ deny: 'no timers here' }))
   on('clock.sleep', () => ({ deny: 'nor here' }))
-  on('fs.write', ($: any, e: any) => { w.files![e.path] = e.text; return { value: undefined } })
-  on('fs.rename', ($: any, e: any) => { w.files![e.to] = w.files![e.from]; delete w.files![e.from]; return { value: undefined } })
+  // Files with a version: the length of what they held, which is enough to tell one state from the next here.
+  const version = (p: string) => (w.files![p] === undefined ? 0 : 1 + w.files![p].length)
+  on('fs.stat', ($: any, e: any) => (version(e.path) ? { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false, version: version(e.path) } } : { deny: 'ENOENT' }))
+  on('fs.write', ($: any, e: any) => {
+    w.onWrite?.(e)
+    if (e.ifVersion !== undefined && e.ifVersion !== version(e.path)) return { value: { isSet: false, version: version(e.path) } }
+    w.files![e.path] = e.text
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: version(e.path) } }
+  })
   on('turn.step', async function* ($: any, e: any) {
     w.sent!.push(e)
     yield { kind: 'text', index: 0, text: 'x' }
@@ -318,11 +325,11 @@ test('a session on an API key neither reads nor writes the shared reading', asyn
   expect(w.files![SHARED]).toBe(other)
 })
 
-test('a response shares its reading, whole and in one step', async ($, on) => {
+test('a response shares its reading', async ($, on) => {
   const w = world(on, { pct: 50, week: 60 })
   await start($)
   await drain(step($, 'a-turn', 0, 'a1')) // a subagent's response counts as well
-  expect(Object.keys(w.files!).filter((f) => f.startsWith('/home/u/.claude/'))).toEqual([SHARED]) // no temp file left
+  expect(Object.keys(w.files!).filter((f) => f.startsWith('/home/u/.claude/'))).toEqual([SHARED])
   const s = JSON.parse(w.files![SHARED])
   expect([s.five_hour.pct, s.seven_day.pct]).toEqual([50, 60])
 })
@@ -386,4 +393,16 @@ test('a turn that is made to go on after its paused answer waits instead of answ
   w.onSleep = async () => { await person($, 'continue') }
   expect((await drain(step($, 't9', 1))).answer).toBe('x')
   expect(w.slept).toBe(1)
+})
+
+test('two sessions that share at once: the slower one merges the higher reading instead of overwriting it', async ($, on) => {
+  const w = world(on, { pct: 84 })
+  await start($)
+  let once = false
+  w.onWrite = (e) => { // another session writes 86% between our read and our write
+    if (e.path === SHARED && !once) { once = true; w.files![SHARED] = JSON.stringify({ five_hour: { pct: 86, resetsAt: RESET, at: Date.now() } }) }
+  }
+  expect(await main($, w)).toBe('sent')
+  expect(JSON.parse(w.files![SHARED]).five_hour.pct).toBe(86)
+  expect(await main($, w)).toMatch(/at 5h 86%/)
 })
